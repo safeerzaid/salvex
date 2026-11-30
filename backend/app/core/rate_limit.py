@@ -42,6 +42,9 @@ POLICIES: Dict[str, List[Tuple[str, int, int]]] = {
     "photo": [("ip", 3000, 600)],
     "bid": [("ip", 120, 60), ("email", 30, 60)],   # bids per minute (per network / per bidder)
     "contact": [("ip", 10, 3600), ("email", 5, 3600)],   # contact-page messages
+    # Spare part requests. Open to anyone, signed in or not (client, 2026-11-30), so the network is
+    # all there is to limit a flood by; the second rule caps one phone number across networks.
+    "part_request": [("ip", 8, 3600), ("email", 5, 3600)],
 }
 
 

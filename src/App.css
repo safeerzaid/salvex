@@ -4528,3 +4528,23 @@ a.footer-contact-item:hover {
   background-image: linear-gradient(90deg, rgba(7, 91, 255, 0.35), rgba(7, 91, 255, 0.75) 50%, rgba(7, 91, 255, 0.35));
   height: 2px !important;
 }
+
+/* The phone number, bigger and brighter than the rest of the contact details: people look for it
+   first and the client asked for it to stand out (2026-11-30). */
+.footer-contact-phone span:last-child {
+  font-size: 18px;
+  font-weight: 700;
+  color: #F1F5F9;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.footer-contact-phone .footer-contact-icon { margin-top: 3px; }
+a.footer-contact-phone:hover span:last-child { color: #FFFFFF; }
+
+.ct-item-phone span:last-child {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}

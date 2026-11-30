@@ -326,6 +326,39 @@ async def test_reset_works_for_an_unverified_account_owner_but_login_still_needs
     assert (await login(api.client, email, NEW_PASSWORD)).status_code == 403
 
 
+# ------------------------------------------------------------------ sign in by mobile number
+async def test_the_mobile_number_works_as_the_user_id(api):
+    """Client, 2026-11-30: the phone number is enough to sign in; the email still works too."""
+    email = new_email("by_mobile")
+    await register_and_verify(api, email, mobile="+91 98470 54321")
+
+    assert (await login(api.client, email)).status_code == 200                  # email, as before
+    assert (await login(api.client, "+91 98470 54321")).status_code == 200      # exactly as typed
+    assert (await login(api.client, "9847054321")).status_code == 200           # no country code
+    assert (await login(api.client, "98470 54321")).status_code == 200          # spaced differently
+
+    # A wrong password is still a wrong password, and an unknown number is not an account.
+    assert (await login(api.client, "9847054321", "Wrong-Password-1")).status_code == 401
+    assert (await login(api.client, "9999900000")).status_code == 401
+    # Too short to be a number and not an email: nothing matches.
+    assert (await login(api.client, "12345")).status_code == 401
+
+
+async def test_a_mobile_number_shared_by_two_accounts_cannot_sign_in(api):
+    """`mobile` is not unique, so the number alone can be ambiguous. Say so rather than guess."""
+    shared = "+91 98470 11111"
+    first, second = new_email("shared_a"), new_email("shared_b")
+    await register_and_verify(api, first, mobile=shared)
+    await register_and_verify(api, second, mobile=shared)
+
+    res = await login(api.client, "9847011111")
+    assert res.status_code == 409 and res.json()["code"] == "mobile_not_unique"
+    assert "email" in res.json()["detail"]                 # tells them what to use instead
+    # Each account still signs in by its own email address.
+    assert (await login(api.client, first)).status_code == 200
+    assert (await login(api.client, second)).status_code == 200
+
+
 # ------------------------------------------------------------------ login errors
 async def test_login_errors_do_not_reveal_which_part_was_wrong(api):
     email = new_email("exists")
@@ -335,7 +368,7 @@ async def test_login_errors_do_not_reveal_which_part_was_wrong(api):
     no_user = await login(api.client, new_email("nobody"), PASSWORD)
     assert wrong_pw.status_code == no_user.status_code == 401
     assert wrong_pw.json() == no_user.json()
-    assert "Invalid email or password" in wrong_pw.json()["detail"]
+    assert "Invalid email or mobile number" in wrong_pw.json()["detail"]
 
 
 async def test_a_suspended_account_cannot_sign_in_and_existing_sessions_stop_working(api):

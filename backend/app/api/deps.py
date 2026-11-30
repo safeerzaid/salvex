@@ -120,6 +120,18 @@ async def require_csrf(request: Request, ctx: AuthContext = Depends(get_auth_con
     return ctx
 
 
+async def require_csrf_optional(request: Request,
+                                ctx: Optional[AuthContext] = Depends(get_auth_context_optional)) -> Optional[AuthContext]:
+    """
+    Like require_csrf, but the caller may be nobody at all. For endpoints open to visitors who are
+    not signed in (spare part requests, client 2026-11-30): a signed-in browser still has to send
+    its CSRF token, so the endpoint cannot be used to act as someone through their cookie.
+    """
+    if ctx is not None and ctx.via_cookie and not verify_csrf_token(str(ctx.session.id), request.headers.get("x-csrf-token")):
+        raise ApiError(403, "Security check failed. Please refresh the page and try again.", "csrf_failed")
+    return ctx
+
+
 async def require_verified_kyc(current_user: User = Depends(get_current_user)) -> User:
     """
     For actions that need a verified identity (for example bidding). Like the role, the KYC status is

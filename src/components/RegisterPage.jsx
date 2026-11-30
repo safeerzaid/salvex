@@ -140,7 +140,7 @@ export default function RegisterPage() {
             </div>
           </Field>
 
-          <Field id="reg-password" label="Password" error={errors.password} hint="At least 8 characters.">
+          <Field id="reg-password" label="Create your own password" error={errors.password} hint="At least 8 characters.">
             <div className="input-with-icon">
               <Lock size={16} />
               <input id="reg-password" name="password" type={showPassword ? 'text' : 'password'}

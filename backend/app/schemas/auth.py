@@ -65,7 +65,8 @@ class UserRegisterRequest(StrictRequest):
 
 
 class UserLoginRequest(StrictRequest):
-    identifier: str = Field(..., min_length=1, max_length=254, description="Registered email address")
+    identifier: str = Field(..., min_length=1, max_length=254,
+                            description="Registered email address or mobile number")
     password: str = Field(..., min_length=1, max_length=MAX_LENGTH, description="Account password")
 
 

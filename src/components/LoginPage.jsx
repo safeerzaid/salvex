@@ -112,19 +112,20 @@ export default function LoginPage({ onShowToast }) {
       )}
 
       <form onSubmit={handleSubmit} className="login-form" noValidate>
-        <Field id="login-email" label="Email address">
+        {/* Either identifier works: the client asked (2026-11-30) that the mobile number be enough.
+            type="text", not "email", or the browser refuses to submit a phone number. */}
+        <Field id="login-email" label="Mobile number or email address">
           <div className="input-with-icon">
             <Mail size={16} />
             <input
-              type="email"
+              type="text"
               id="login-email"
               name="email"
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              inputMode="email"
               required
-              placeholder="you@example.com"
+              placeholder="9876543210 or you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />

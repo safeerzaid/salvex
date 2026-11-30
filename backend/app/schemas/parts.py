@@ -82,9 +82,28 @@ class PartRequestCreate(_Strict):
     vehicle_make: str = Field(..., max_length=60)
     vehicle_model: str = Field(..., max_length=60)
     vehicle_year: Optional[int] = Field(None, ge=1950, le=2100)
+    # Optional: somebody asking for a mirror has no reason to know the gearbox (client, 2026-11-30).
+    vehicle_fuel_type: Optional[str] = Field(None, max_length=40)
+    vehicle_transmission: Optional[str] = Field(None, max_length=40)
     part_name: str = Field(..., max_length=120)
     details: str = Field("", max_length=1000)
+    # Required for someone who is not signed in; taken from the account for someone who is.
+    contact_name: str = Field("", max_length=120)
     contact_phone: str = Field(..., max_length=20, description="Our team calls this number")
+
+    @field_validator("vehicle_fuel_type", "vehicle_transmission")
+    @classmethod
+    def _optional_text(cls, v):
+        clean = (v or "").strip()
+        return clean or None
+
+    @field_validator("contact_name")
+    @classmethod
+    def _name(cls, v):
+        clean = (v or "").strip()
+        if clean and ("<" in clean or ">" in clean):
+            raise ValueError("Name must not contain < or >")
+        return clean
 
     @field_validator("contact_phone")
     @classmethod
@@ -129,9 +148,12 @@ class PartRequestOut(BaseModel):
     vehicle_make: str
     vehicle_model: str
     vehicle_year: Optional[int]
+    vehicle_fuel_type: Optional[str] = None
+    vehicle_transmission: Optional[str] = None
     part_name: str
     details: str
     status: str
+    contact_name: str = ""
     contact_phone: str = ""
     created_at: datetime
     updated_at: datetime
@@ -142,7 +164,9 @@ class PartRequestOut(BaseModel):
 class AdminPartRequestOut(PartRequestOut):
     admin_note: Optional[str] = None
     buyer_id: str = ""
-    user_id: uuid.UUID
-    user_name: str
-    user_email: str
-    user_mobile: str
+    # All blank for a request from someone without an account (client, 2026-11-30): use contact_name
+    # and contact_phone, which every request has.
+    user_id: Optional[uuid.UUID] = None
+    user_name: str = ""
+    user_email: str = ""
+    user_mobile: str = ""

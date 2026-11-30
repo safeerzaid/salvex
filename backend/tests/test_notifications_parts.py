@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import select
 
 from app.models.notification import Notification
+from app.models.spare_part import PartRequest
 from app.models.user import User
 from app.services.notifications import MAX_ATTEMPTS, send_pending_emails
 from helpers import CapturingEmailService
@@ -177,19 +178,34 @@ async def test_part_enquiry_admin_is_notified_and_calls_the_customer(api, storag
     _, user, uid = await make_user(api, "bidder")
     body = {"vehicle_make": "Hyundai", "vehicle_model": "i20", "vehicle_year": 2019, "part_name": "Left headlamp",
             "details": "Projector type", "contact_phone": "+91 98470 12345"}
-    assert (await api.client.post("/api/part-requests", json=body)).status_code == 401
+    # Anyone may ask for a part, signed in or not (client, 2026-11-30) - but without an account there
+    # is no name to take, so one must be typed or the team has nobody to ask for.
+    assert (await api.client.post("/api/part-requests", json=body)).status_code == 422
+    guest = await api.client.post("/api/part-requests", json={**body, "contact_name": "Walk-in Customer"})
+    assert guest.status_code == 201 and guest.json()["contact_name"] == "Walk-in Customer"
+    async with api.db() as db:
+        row = (await db.execute(select(PartRequest).where(PartRequest.id == uuid.UUID(guest.json()["id"])))).scalar_one()
+    assert row.user_id is None                                   # stored with no account attached
+    seen = await api.client.get(f"/api/admin/part-requests/{guest.json()['id']}", headers=admin)
+    assert seen.status_code == 200 and seen.json()["user_name"] == "" and seen.json()["contact_name"] == "Walk-in Customer"
+
     assert (await api.client.post("/api/part-requests", headers=user, json={**body, "part_id": str(uuid.uuid4())})).status_code == 404
     assert (await api.client.post("/api/part-requests", headers=user, json={**body, "part_name": ""})).status_code == 422
     no_phone = {k: v for k, v in body.items() if k != "contact_phone"}
     assert (await api.client.post("/api/part-requests", headers=user, json=no_phone)).status_code == 422
     assert (await api.client.post("/api/part-requests", headers=user, json={**body, "contact_phone": "call me"})).status_code == 422
-    created = await api.client.post("/api/part-requests", headers=user, json=body)
+    created = await api.client.post("/api/part-requests", headers=user,
+                                    json={**body, "vehicle_fuel_type": "Petrol", "vehicle_transmission": "Manual"})
     assert created.status_code == 201 and created.json()["status"] == "new" and created.json()["number"].startswith("PRQ-")
+    assert created.json()["vehicle_fuel_type"] == "Petrol" and created.json()["vehicle_transmission"] == "Manual"
+    assert created.json()["contact_name"]                        # taken from the signed-in account
     rid = created.json()["id"]
     assert "part_request_new" in await kinds_for(api, admin_id)
     async with api.db() as db:
+        # The guest request above was notified too, so take the newest.
         sent = (await db.execute(select(Notification).where(Notification.user_id == admin_id,
-                                                            Notification.kind == "part_request_new"))).scalar_one()
+                                                            Notification.kind == "part_request_new")
+                                 .order_by(Notification.created_at.desc()).limit(1))).scalar_one()
     assert sent.link == f"/admin?tab=part-enquiries&status=new&open={rid}" and "+91 98470 12345" in sent.body
 
     inbox = (await api.client.get("/api/admin/part-requests?status=new&page_size=100", headers=admin)).json()

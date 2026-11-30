@@ -1047,3 +1047,27 @@
 /* Ready to Lift is highlighted (many enquiries) */
 .nav-rtl-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #16A34A;
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18); vertical-align: middle; }
+
+/* Register, spelled out, in the phone header. The account icon alone did not read as "sign up"
+   (client, 2026-11-30). It sits beside the icon and disappears once the person is signed in. */
+.mobile-register-btn {
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-auction-red, #E11D48);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
+}
+.mobile-register-btn:active { transform: translateY(1px); }
+
+@media (max-width: 360px) {
+  .mobile-register-btn { height: 36px; padding: 0 11px; font-size: 13px; }
+}

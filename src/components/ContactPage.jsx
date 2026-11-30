@@ -111,7 +111,8 @@ export default function ContactPage({ onShowToast }) {
                 const body = (
                   <>
                     <span className="ct-item-icon"><Icon size={18} aria-hidden="true" /></span>
-                    <span className="ct-item-text"><strong>{label}</strong><span>{value}</span></span>
+                    <span className={`ct-item-text${id === 'phone' ? ' ct-item-phone' : ''}`}>
+                      <strong>{label}</strong><span>{value}</span></span>
                   </>
                 );
                 return (

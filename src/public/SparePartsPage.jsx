@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, PackageSearch, Phone, Search, Send, Wrench } from 'lucide-react';
 import { createPartRequest, listParts, partPhotoUrl } from '../api/parts';
 import { useAuth } from '../auth/useAuth';
 import { money } from './shared';
 import ModalLayer from './ModalLayer';
+import Select from '../components/ui/Select';
 import './public.css';
+
+// Plain words rather than the vehicle catalogue's codes: the person asking for a part is describing
+// their own car, and these are quoted straight back to them (client, 2026-11-30).
+const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'LPG', 'Electric', 'Hybrid'];
+const TRANSMISSIONS = ['Manual', 'Automatic', 'AMT', 'CVT', 'DCT'];
 
 const fits = (p) => `${p.make}${p.model ? ` ${p.model}` : ' (all models)'}${p.year_from || p.year_to ? `, ${p.year_from || '…'}–${p.year_to || '…'}` : ''}`;
 
@@ -87,12 +93,12 @@ export default function SparePartsPage() {
 
 function RequestPart({ prefill, onClose }) {
   const { user } = useAuth();
-  const location = useLocation();
   const listed = prefill.part;
   const [form, setForm] = useState({
     vehicle_make: listed?.make || prefill.make || '', vehicle_model: listed?.model || prefill.model || '',
-    vehicle_year: prefill.year || '', part_name: listed?.name || prefill.part || '', details: '',
-    contact_phone: user?.mobile || '',
+    vehicle_year: prefill.year || '', vehicle_fuel_type: '', vehicle_transmission: '',
+    part_name: listed?.name || prefill.part || '', details: '',
+    contact_name: user?.name || '', contact_phone: user?.mobile || '',
   });
   // The account already has a mobile number (required at registration): no need to ask again.
   const knownPhone = (user?.mobile || '').trim();
@@ -120,22 +126,15 @@ function RequestPart({ prefill, onClose }) {
   return (
     <ModalLayer onClose={onClose} locked={busy}>
       <div className="pub-modal" role="dialog" aria-modal="true" aria-label="Request a part">
-        {!user ? (
-          <>
-            <h3>Request a part</h3>
-            <p>Please sign in to send a request. Our team will call you.</p>
-            <div className="pub-modal-actions">
-              <button type="button" className="pub-btn" onClick={onClose}>Close</button>
-              <Link to="/login" state={{ from: location }} className="pub-btn primary">Sign in</Link>
-            </div>
-          </>
-        ) : done ? (
+        {done ? (
           <>
             <h3><CheckCircle2 size={20} className="text-success" /> Request sent</h3>
             <p>Your request number is <strong>{done.number}</strong>. Our team will call you on <strong>{done.contact_phone}</strong> with the availability and price.</p>
             <div className="pub-modal-actions">
               <button type="button" className="pub-btn" onClick={onClose}>Close</button>
-              <Link to="/dashboard?tab=parts" className="pub-btn primary">My requests</Link>
+              {user
+                ? <Link to="/dashboard?tab=parts" className="pub-btn primary">My requests</Link>
+                : <Link to="/register" className="pub-btn primary">Create an account</Link>}
             </div>
           </>
         ) : (
@@ -145,8 +144,24 @@ function RequestPart({ prefill, onClose }) {
             <div className="pub-form-grid">
               <label><span>Vehicle make *</span><input required maxLength={60} value={form.vehicle_make} onChange={(e) => set('vehicle_make', e.target.value)} /></label>
               <label><span>Model *</span><input required maxLength={60} value={form.vehicle_model} onChange={(e) => set('vehicle_model', e.target.value)} /></label>
-              <label><span>Year</span><input type="number" min="1950" max="2100" value={form.vehicle_year} onChange={(e) => set('vehicle_year', e.target.value)} /></label>
-              <label><span>Part needed *</span><input required maxLength={120} value={form.part_name} onChange={(e) => set('part_name', e.target.value)} /></label>
+              <label><span>Manufacturing year</span><input type="number" min="1950" max="2100" value={form.vehicle_year} onChange={(e) => set('vehicle_year', e.target.value)} /></label>
+              <label><span>Fuel type</span>
+                <Select value={form.vehicle_fuel_type} onChange={(e) => set('vehicle_fuel_type', e.target.value)}>
+                  <option value="">Not sure</option>
+                  {FUEL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </Select>
+              </label>
+              <label><span>Transmission</span>
+                <Select value={form.vehicle_transmission} onChange={(e) => set('vehicle_transmission', e.target.value)}>
+                  <option value="">Not sure</option>
+                  {TRANSMISSIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                </Select>
+              </label>
+              <label><span>Spare part name *</span><input required maxLength={120} value={form.part_name} onChange={(e) => set('part_name', e.target.value)} /></label>
+              {!user && (
+                <label><span>Your name *</span><input required maxLength={120} autoComplete="name"
+                  value={form.contact_name} onChange={(e) => set('contact_name', e.target.value)} /></label>
+              )}
               {!knownPhone && (
                 <label><span>Your phone number * (we will call you)</span><input required type="tel" inputMode="tel" maxLength={20}
                   autoComplete="tel" placeholder="+91 98470 12345" value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} /></label>

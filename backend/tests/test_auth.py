@@ -177,7 +177,7 @@ async def test_auth_service_password_reset_flow(pg_auth_session: AsyncSession):
     # 4. Old password fails
     _, _, old_err = await auth_service.authenticate_user(email, old_password)
     assert old_err is not None
-    assert "Invalid email or password" in old_err
+    assert "Invalid email or mobile number" in old_err
 
     # 5. New password succeeds
     authed, token, new_err = await auth_service.authenticate_user(email, new_password)

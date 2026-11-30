@@ -61,13 +61,18 @@ class PartRequest(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     number: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)          # PRQ-2026-000001
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    # Nullable: anyone on the website may ask for a part, signed in or not (client, 2026-11-30).
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     part_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("spare_parts.id", ondelete="SET NULL"), nullable=True)
     vehicle_make: Mapped[str] = mapped_column(String(60), nullable=False)
     vehicle_model: Mapped[str] = mapped_column(String(60), nullable=False)
     vehicle_year: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)
+    vehicle_fuel_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    vehicle_transmission: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     part_name: Mapped[str] = mapped_column(String(120), nullable=False)
     details: Mapped[str] = mapped_column(String(1000), default="", nullable=False)
+    # Taken from the account when there is one; typed by the person when there is not.
+    contact_name: Mapped[str] = mapped_column(String(120), default="", server_default="", nullable=False)
     contact_phone: Mapped[str] = mapped_column(String(20), default="", server_default="", nullable=False)
     status: Mapped[str] = mapped_column(String(12), default="new", index=True, nullable=False)
     admin_note: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)      # internal, never shown to the customer

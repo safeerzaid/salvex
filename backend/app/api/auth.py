@@ -26,6 +26,7 @@ from app.schemas.auth import (
     VerifyEmailResponse,
 )
 from app.services.auth_service import (
+    ERR_AMBIGUOUS_MOBILE,
     ERR_SUSPENDED,
     ERR_UNVERIFIED,
     GENERIC_RESEND_MESSAGE,
@@ -284,6 +285,9 @@ async def login(
             raise ApiError(403, error, "email_not_verified")
         if error == ERR_SUSPENDED:
             raise ApiError(403, error, "account_suspended")
+        if error == ERR_AMBIGUOUS_MOBILE:
+            # Says nothing about whether the password was right: it never got as far as checking it.
+            raise ApiError(409, error, "mobile_not_unique")
         raise ApiError(401, error, "invalid_credentials")
 
     await db.commit()

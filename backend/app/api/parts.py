@@ -1,7 +1,8 @@
 """
 Spare parts.
   /api/parts                 - PUBLIC catalogue of active parts (search by vehicle and part name) + photo
-  /api/part-requests         - signed-in users ask for a part (with a phone number; our team calls them)
+  /api/part-requests         - ANYONE asks for a part (with a phone number; our team calls them).
+                               No account needed (client, 2026-11-30); rate limited per network.
   /api/admin/parts...        - admins add / edit parts and photos, and answer part requests (in admin router)
 """
 import hashlib
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, get_auth_context, require_csrf
+from app.api.deps import AuthContext, get_auth_context, require_csrf, require_csrf_optional
 from app.api.pagination import PaginationParams, paginate, pagination_params
 from app.core.audit import record_audit
 from app.core.errors import ApiError
@@ -87,24 +88,39 @@ async def part_photo(part_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 # ---------------------------------------------------------------------------- part requests (users)
 @requests_router.post("", response_model=PartRequestOut, status_code=status.HTTP_201_CREATED,
                       summary="Ask for a part for your vehicle (listed or not)")
-async def create_request(body: PartRequestCreate, request: Request, ctx: AuthContext = Depends(require_csrf),
+async def create_request(body: PartRequestCreate, request: Request,
+                         ctx: Optional[AuthContext] = Depends(require_csrf_optional),
                          db: AsyncSession = Depends(get_db)):
-    enforce_rate_limit("session", request)
+    # Open to visitors, so the phone number is what the per-caller limit counts (client, 2026-11-30).
+    enforce_rate_limit("part_request", request, body.contact_phone)
+    user = ctx.user if ctx else None
+    # Signed in, the name comes from the account; otherwise the person has to give one, or the team
+    # has nobody to ask for when they call.
+    contact_name = (body.contact_name or "").strip() or (user.name if user else "")
+    if not contact_name:
+        raise ApiError(422, "Enter your name so our team knows who to ask for.", "contact_name_required")
     if body.part_id is not None:
         part = (await db.execute(select(SparePart).where(SparePart.id == body.part_id, SparePart.is_active.is_(True)))).scalar_one_or_none()
         if part is None:
             raise ApiError(404, "Part not found.", "part_not_found")
     n = (await db.execute(text("SELECT nextval('part_request_number_seq')"))).scalar_one()
-    item = PartRequest(number=f"PRQ-{datetime.now(timezone.utc).year}-{n:06d}", user_id=ctx.user.id, part_id=body.part_id,
+    item = PartRequest(number=f"PRQ-{datetime.now(timezone.utc).year}-{n:06d}",
+                       user_id=user.id if user else None, part_id=body.part_id,
                        vehicle_make=body.vehicle_make, vehicle_model=body.vehicle_model, vehicle_year=body.vehicle_year,
-                       part_name=body.part_name, details=body.details, contact_phone=body.contact_phone, status="new")
+                       vehicle_fuel_type=body.vehicle_fuel_type, vehicle_transmission=body.vehicle_transmission,
+                       part_name=body.part_name, details=body.details, contact_name=contact_name,
+                       contact_phone=body.contact_phone, status="new")
     db.add(item)
     await db.flush()
-    await record_audit(db, actor=ctx.user, action="part_request.create", target_type="part_request", target_id=item.id,
-                       details={"number": item.number, "part_id": body.part_id, "part_name": body.part_name})
+    await record_audit(db, actor=user, action="part_request.create", target_type="part_request", target_id=item.id,
+                       details={"number": item.number, "part_id": body.part_id, "part_name": body.part_name,
+                                "signed_in": user is not None})
+    vehicle = " ".join(p for p in (body.vehicle_make, body.vehicle_model,
+                                   str(body.vehicle_year) if body.vehicle_year else None,
+                                   body.vehicle_fuel_type, body.vehicle_transmission) if p)
     await notify_admins(db, "part_request_new", "New spare part request",
-                        f"{item.number}: {body.part_name} for {body.vehicle_make} {body.vehicle_model}"
-                        + (f" ({body.vehicle_year})" if body.vehicle_year else "") + f" from {ctx.user.name}, {body.contact_phone}.",
+                        f"{item.number}: {body.part_name} for {vehicle} from {contact_name}, "
+                        f"{body.contact_phone}" + ("" if user else " (not signed in)") + ".",
                         f"/admin?tab=part-enquiries&status=new&open={item.id}")
     await db.commit()
     return PartRequestOut.model_validate(item)

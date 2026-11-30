@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from enum import Enum
 from typing import Awaitable, Callable, List, Optional, Tuple
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -31,7 +31,9 @@ PURPOSE_RESET = "password_reset"
 PURPOSE_MOBILE = "mobile_verification"
 PUBLIC_ROLES = ("bidder", "seller")  # roles that may be chosen at registration (never "admin")
 
-ERR_INVALID_CREDENTIALS = "Invalid email or password. Please check your credentials."
+ERR_INVALID_CREDENTIALS = "Invalid email or mobile number, or wrong password. Please check and try again."
+ERR_AMBIGUOUS_MOBILE = ("More than one account uses this mobile number. Please sign in with your email "
+                        "address instead.")
 ERR_SUSPENDED = "This account is suspended. Please contact Salvex support."
 ERR_UNVERIFIED = "Please verify your email address before logging in."
 GENERIC_RESEND_MESSAGE = "If this email is registered, a new code has been sent."
@@ -122,6 +124,25 @@ class AuthService:
     async def _get_user_by_email(self, clean_email: str) -> Optional[User]:
         res = await self.db.execute(select(User).where(User.email == clean_email))
         return res.scalar_one_or_none()
+
+    async def _get_users_by_mobile(self, identifier: str) -> list:
+        """
+        Accounts whose mobile number is the one typed. The client asked (2026-11-30) that the phone
+        number work as the user ID, so sign-in takes either it or the email address.
+
+        Numbers are stored as the person typed them ("+91 98765 43210", "9876543210", ...), so both
+        sides are reduced to digits and compared on the last 10 - the subscriber number, which is what
+        stays the same whether or not the country code was typed. `mobile` is NOT unique, so this can
+        return more than one account; the caller decides what to do about that.
+        """
+        digits = "".join(ch for ch in identifier if ch.isdigit())
+        if len(digits) < 10:
+            return []
+        tail = digits[-10:]
+        res = await self.db.execute(select(User).where(
+            func.regexp_replace(User.mobile, r"[^0-9]", "", "g").endswith(tail)
+        ).limit(3))
+        return list(res.scalars().all())
 
     async def _invalidate_unused_codes(self, user_id, purpose: str) -> None:
         await self.db.execute(
@@ -514,6 +535,15 @@ class AuthService:
         Suspended / unverified status is only revealed AFTER a correct password.
         """
         user = await self._get_user_by_email(_normalize_email(identifier))
+        if user is None:
+            # Not an email address we know: try it as a mobile number (client, 2026-11-30).
+            matches = await self._get_users_by_mobile(identifier)
+            if len(matches) > 1:
+                # Two accounts share this number, so it cannot say which one is meant. Checked before
+                # the password so neither account's password is tested against the other's.
+                await asyncio.to_thread(dummy_password_check, password)
+                return None, None, None, ERR_AMBIGUOUS_MOBILE
+            user = matches[0] if matches else None
 
         if user is None:
             await asyncio.to_thread(dummy_password_check, password)

@@ -125,7 +125,7 @@ export default function Footer({ onNavigate, onOpenBidderModal, onOpenSellerModa
               <h4 className="footer-col-heading">Contact Us</h4>
               <div className="footer-contact-list">
                 {COMPANY.phone && (
-                  <a href={telLink(COMPANY.phone)} className="footer-contact-item">
+                  <a href={telLink(COMPANY.phone)} className="footer-contact-item footer-contact-phone">
                     <span className="footer-contact-icon"><Phone size={13} /></span>
                     <span>{COMPANY.phone}</span>
                   </a>

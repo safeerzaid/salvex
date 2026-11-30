@@ -637,10 +637,12 @@ async def admin_part_photo(part_id: uuid.UUID, request: Request, ctx: AuthContex
     return PartOut.build(part)
 
 
-def _part_enquiry(r: PartRequest, user: User) -> AdminPartRequestOut:
+def _part_enquiry(r: PartRequest, user: Optional[User]) -> AdminPartRequestOut:
+    """user is None for a request from someone without an account (client, 2026-11-30)."""
     return AdminPartRequestOut(**PartRequestOut.model_validate(r).model_dump(), admin_note=r.admin_note,
-                               buyer_id=user.buyer_id or "", user_id=r.user_id, user_name=user.name,
-                               user_email=user.email, user_mobile=user.mobile or "")
+                               buyer_id=(user.buyer_id or "") if user else "", user_id=r.user_id,
+                               user_name=user.name if user else "", user_email=user.email if user else "",
+                               user_mobile=(user.mobile or "") if user else "")
 
 
 @router.get("/part-requests", response_model=Page[AdminPartRequestOut], summary="Spare part enquiries")
@@ -649,13 +651,13 @@ async def admin_list_part_requests(params: PaginationParams = Depends(pagination
                                    q: Optional[str] = Query(None, min_length=1, max_length=60, pattern=_SEARCH_TEXT,
                                                             description="Customer, Buyer ID, phone, part or vehicle"),
                                    db: AsyncSession = Depends(get_db)):
-    stmt = select(PartRequest, User).join(User, User.id == PartRequest.user_id)
+    stmt = select(PartRequest, User).outerjoin(User, User.id == PartRequest.user_id)
     if status:
         stmt = stmt.where(PartRequest.status == status)
     if q:
         clauses = [col.ilike(_like(q), escape="\\") for col in (
-            User.name, User.email, PartRequest.contact_phone, PartRequest.part_name, PartRequest.vehicle_make,
-            PartRequest.vehicle_model, PartRequest.number)]
+            User.name, User.email, PartRequest.contact_name, PartRequest.contact_phone, PartRequest.part_name,
+            PartRequest.vehicle_make, PartRequest.vehicle_model, PartRequest.number)]
         number = parse_buyer_id(q)
         if number is not None:
             clauses.append(User.buyer_number == number)
@@ -668,7 +670,7 @@ async def admin_list_part_requests(params: PaginationParams = Depends(pagination
 
 @router.get("/part-requests/{request_id}", response_model=AdminPartRequestOut, summary="One part request")
 async def admin_get_part_request(request_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    row = (await db.execute(select(PartRequest, User).join(User, User.id == PartRequest.user_id)
+    row = (await db.execute(select(PartRequest, User).outerjoin(User, User.id == PartRequest.user_id)
                             .where(PartRequest.id == request_id))).first()
     if row is None:
         raise ApiError(404, "Request not found.", "part_request_not_found")
@@ -691,7 +693,8 @@ async def admin_update_part_request(request_id: uuid.UUID, body: PartRequestUpda
     await record_audit(db, actor=ctx.user, action="part_request.update", target_type="part_request", target_id=item.id,
                        details=details)
     await db.commit()
-    user = (await db.execute(select(User).where(User.id == item.user_id))).scalar_one()
+    user = ((await db.execute(select(User).where(User.id == item.user_id))).scalar_one_or_none()
+            if item.user_id else None)
     return _part_enquiry(item, user)
 
 

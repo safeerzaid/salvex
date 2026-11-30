@@ -276,13 +276,26 @@ export default function Navbar({
                 <Search size={18} strokeWidth={2.2} />
               </button>
 
+              {/* Register, in words: on a phone the account icon alone did not read as "sign up"
+                  (client, 2026-11-30). Signed in, the icon takes its place. */}
+              {!authUser && (
+                <button
+                  type="button"
+                  className="mobile-register-btn"
+                  onClick={onOpenRegister || onOpenBidderModal}
+                  id="mobile-register-btn"
+                >
+                  <span>Register</span>
+                </button>
+              )}
+
               {/* Red User Box Button */}
               <button
                 type="button"
                 className={`mobile-user-box-btn${authUser ? ' is-avatar' : ''}`}
                 onClick={authUser ? () => onNavigate && onNavigate(accountHome) : onOpenBidderModal}
-                aria-label={authUser ? `My account (${firstName})` : 'Account Login'}
-                title={authUser ? authUser.name : 'Account Login'}
+                aria-label={authUser ? `My account (${firstName})` : 'Sign in'}
+                title={authUser ? authUser.name : 'Sign in'}
                 id="mobile-user-btn"
               >
                 {authUser ? <span className="mobile-user-initial">{initial}</span> : <User size={19} strokeWidth={2.2} />}

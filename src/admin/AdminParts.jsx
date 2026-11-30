@@ -40,6 +40,13 @@ export function PartsCatalogue() {
   );
 }
 
+/** Everything known about the customer's vehicle, in one line. Fuel and transmission are optional. */
+const vehicleLine = (r) => [
+  `${r.vehicle_make} ${r.vehicle_model}`.trim(),
+  r.vehicle_year ? `(${r.vehicle_year})` : null,
+  r.vehicle_fuel_type, r.vehicle_transmission,
+].filter(Boolean).join(' · ');
+
 const REQUEST_FILTERS = ['new', 'contacted', 'closed', ''].map((value) => ({ value }));
 
 function Requests({ deepLink = {}, onDeepLinkClose }) {
@@ -78,8 +85,11 @@ function Requests({ deepLink = {}, onDeepLinkClose }) {
               {list.data.items.map((r) => (
                 <tr key={r.id} className="clickable" onClick={() => setOpen(r)}>
                   <td><div className="adm-two-line"><strong>{r.part_name}</strong><span>{r.number}{r.part_id ? ' · from catalogue' : ''}</span></div></td>
-                  <td>{r.vehicle_make} {r.vehicle_model}{r.vehicle_year ? ` (${r.vehicle_year})` : ''}</td>
-                  <td><div className="adm-two-line"><strong>{r.user_name}</strong><span>{r.buyer_id}</span></div></td>
+                  <td>{vehicleLine(r)}</td>
+                  <td><div className="adm-two-line">
+                    <strong>{r.user_name || r.contact_name || '—'}</strong>
+                    <span>{r.user_id ? r.buyer_id : 'No account'}</span>
+                  </div></td>
                   <td>{r.contact_phone || r.user_mobile || '—'}</td>
                   <td><Badge value={REQUEST_STATUS[r.status]?.badge} label={REQUEST_STATUS[r.status]?.label || r.status} /></td>
                   <td>{dateTime(r.created_at)}</td>
@@ -118,9 +128,10 @@ function RequestDetail({ request: r, onClose, onSaved }) {
       <div className="adm-detail">
         <dl className="adm-dl">
           <dt>Part</dt><dd><strong>{r.part_name}</strong>{r.part_id ? ' (from catalogue)' : ''}</dd>
-          <dt>Vehicle</dt><dd>{r.vehicle_make} {r.vehicle_model}{r.vehicle_year ? ` (${r.vehicle_year})` : ''}</dd>
+          <dt>Vehicle</dt><dd>{vehicleLine(r)}</dd>
           <dt>Details</dt><dd>{r.details || '—'}</dd>
-          <dt>Customer</dt><dd><strong>{r.user_name}</strong>{r.buyer_id ? ` · ${r.buyer_id}` : ''}</dd>
+          <dt>Customer</dt><dd><strong>{r.user_name || r.contact_name || '—'}</strong>
+            {r.user_id ? (r.buyer_id ? ` · ${r.buyer_id}` : '') : ' · no account (asked from the website)'}</dd>
           <dt>Phone</dt><dd>{phone || '—'}</dd>
           <dt>Email</dt><dd>{r.user_email}</dd>
           <dt>Received</dt><dd>{dateTime(r.created_at)}</dd>
