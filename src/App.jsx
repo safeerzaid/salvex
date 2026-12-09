@@ -99,6 +99,10 @@ export default function App() {
   useLayoutEffect(() => {
     resetScrollToTop();
     document.title = pageTitle(location.pathname);
+    // Each page is its own canonical address (index.html ships "/" for the home page only);
+    // without this, search engines would treat every page as a copy of the home page.
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.href = `${window.location.origin.replace('://www.', '://')}${location.pathname}`;
   }, [location.pathname]);
 
   const getActiveSection = () => {

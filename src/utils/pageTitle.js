@@ -1,6 +1,6 @@
 // Browser tab title for each page. Detail pages (one auction or vehicle) can set a more specific one.
 const SITE = 'Salvex Auction';
-const HOME = 'Salvex Auction — Online Vehicle Auction Platform | Find. Bid. Win.';
+const HOME = 'Salvex Auction | Salvex — Online Vehicle Auction in India';
 
 const TITLES = {
   '/auctions/live': 'Live Auctions',
