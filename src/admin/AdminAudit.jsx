@@ -7,7 +7,7 @@ const ACTIONS = [
   '', 'user.suspend', 'user.reactivate', 'user.role_change', 'kyc.approve', 'kyc.reject', 'kyc.request_changes',
   'kyc.document_view', 'vehicle.approve', 'vehicle.reject', 'vehicle.request_changes', 'vehicle.admin_edit',
   'auction.create', 'auction.update', 'auction.pause', 'auction.resume', 'auction.extend', 'auction.cancel',
-  'auction.close', 'auction.auto_extend',
+  'auction.close', 'auction.auto_extend', 'user.verify_email', 'user.resend_code', 'email.test',
 ];
 
 /** Read-only: the permanent record of every sensitive action (it cannot be edited or deleted). */

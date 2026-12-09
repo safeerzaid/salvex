@@ -342,6 +342,14 @@ class AuthService:
         await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name),
                          purpose, user.email)
 
+    async def send_signup_code_by_admin(self, user: User) -> None:
+        """Admin "Resend code": a fresh sign-up code by email (any older code stops working)."""
+        if user.is_email_verified:
+            raise ApiError(409, "This email address is already verified.", "already_verified")
+        if not user.is_active:
+            raise ApiError(409, "This account is suspended.", "account_suspended")
+        await self._send_signup_code(user, "admin_resend")
+
     async def register_public(
         self,
         *,

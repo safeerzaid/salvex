@@ -97,6 +97,7 @@ export async function mockApi(page) {
     '/api/part-requests/mine', '/api/vehicles/mine', '/api/admin/users', '/api/admin/kyc/submissions', '/api/admin/vehicles',
     '/api/admin/auctions', '/api/admin/orders', '/api/admin/parts', '/api/admin/part-requests', '/api/admin/contact-messages',
     '/api/admin/audit-logs', '/api/admin/results', '/api/ready-to-lift', '/api/admin/enquiries',
+    '/api/admin/email/failures',
   ];
   state.data = new Map();
   for (const path of LIST_PATHS) handlers[`GET ${path}`] = () => emptyPage(state.data.get(path) || []);

@@ -16,6 +16,12 @@ export const reactivateUser = (id, reason) =>
   apiRequest(`/api/admin/users/${id}/reactivate`, { method: 'POST', body: reason ? { reason } : {} });
 export const changeUserRole = (id, role, reason) =>
   apiRequest(`/api/admin/users/${id}/role`, { method: 'POST', body: { role, reason } });
+export const markEmailVerified = (id) => apiRequest(`/api/admin/users/${id}/verify-email`, { method: 'POST' });
+export const resendUserCode = (id) => apiRequest(`/api/admin/users/${id}/resend-code`, { method: 'POST' });
+
+// email delivery
+export const sendTestEmail = (to) => apiRequest('/api/admin/email/test', { method: 'POST', body: { to } });
+export const listEmailFailures = (params) => apiRequest(`/api/admin/email/failures${qs(params)}`);
 
 // KYC
 export const listKyc = (params) => apiRequest(`/api/admin/kyc/submissions${qs(params)}`);

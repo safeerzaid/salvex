@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { RefreshCcw, Search, ShieldOff, UserCheck, UserX } from 'lucide-react';
-import { changeUserRole, getUser, listUsers, reactivateUser, suspendUser, unblockBidding } from '../api/admin';
+import { Mail, MailCheck, RefreshCcw, Search, Send, ShieldOff, UserCheck, UserX } from 'lucide-react';
+import {
+  changeUserRole, getUser, listEmailFailures, listUsers, markEmailVerified, reactivateUser, resendUserCode,
+  sendTestEmail, suspendUser, unblockBidding,
+} from '../api/admin';
 import { ActionDialog, AdmTable, Badge, Empty, ErrorBox, Modal, Notice, Pager, Spinner, dateTime, useLoad } from './ui';
 import Select from '../components/ui/Select';
 import { useSiteConfig } from '../api/site';
@@ -66,7 +69,78 @@ export default function AdminUsers() {
       <Pager page={list.data} onPage={setPage} />
 
       {openId && <UserDetail id={openId} onClose={() => setOpenId(null)} onChanged={(msg) => { setNotice(msg); list.reload(); }} />}
+
+      <EmailDelivery />
     </div>
+  );
+}
+
+/** SMTP check and the list of emails that could not be delivered (sign-up codes, resets, ...). */
+function EmailDelivery() {
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+  const failures = useLoad(() => listEmailFailures({ page, page_size: 10 }), [page]);
+
+  const test = async (e) => {
+    e.preventDefault();
+    if (busy || !to.trim()) return;
+    setBusy(true); setError(null); setResult(null);
+    try {
+      setResult(await sendTestEmail(to.trim()));
+      failures.reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="adm-section-head">
+        <div>
+          <h2>Email delivery</h2>
+          <p className="adm-muted">Send a test email with the server's SMTP settings, and see emails that could not be delivered.</p>
+        </div>
+      </div>
+      <form className="adm-filters" onSubmit={test}>
+        <div className="adm-search grow"><Mail size={15} />
+          <input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Send a test email to…" /></div>
+        <button type="submit" className="adm-btn primary" disabled={busy}><Send size={15} /> {busy ? 'Sending…' : 'Send test email'}</button>
+      </form>
+      <ErrorBox message={error} />
+      {result && (
+        <Notice kind={result.ok ? 'success' : 'error'} onClose={() => setResult(null)}>
+          {result.ok ? 'The SMTP server accepted the test email. Check the inbox and the spam folder.'
+            : `Not sent: ${result.error_class}: ${result.error_message}`}
+          <div className="adm-muted small">SMTP {result.smtp_host || '(no host)'}:{result.smtp_port} · user {result.smtp_user || '—'} · from {result.smtp_from_email || '—'}</div>
+          {result.warnings.map((w) => <div key={w} className="adm-muted small">⚠ {w}</div>)}
+        </Notice>
+      )}
+
+      <h3>Recent email failures</h3>
+      <ErrorBox message={failures.error} onRetry={failures.reload} />
+      {!failures.data && failures.loading && <Spinner />}
+      {failures.data && (failures.data.items.length === 0 ? <Empty>No failed emails.</Empty> : (
+        <AdmTable>
+          <thead><tr><th>When</th><th>Purpose</th><th>Recipient</th><th>Error</th></tr></thead>
+          <tbody>
+            {failures.data.items.map((f) => (
+              <tr key={f.id}>
+                <td>{dateTime(f.created_at)}</td>
+                <td>{f.purpose}</td>
+                <td>{f.recipient_email}</td>
+                <td><strong>{f.error_class}</strong><div className="adm-muted small">{f.error_message}</div></td>
+              </tr>
+            ))}
+          </tbody>
+        </AdmTable>
+      ))}
+      <Pager page={failures.data} onPage={setPage} />
+    </>
   );
 }
 
@@ -85,6 +159,7 @@ function UserDetail({ id, onClose, onChanged }) {
       <div className="adm-detail">
         <dl className="adm-dl">
           <dt>Email</dt><dd>{data.email}</dd>
+          <dt>Email verified</dt><dd>{data.is_email_verified ? 'Yes' : 'No'}</dd>
           <dt>Phone</dt><dd>{data.mobile || '—'}</dd>
           <dt>Organization</dt><dd>{data.organization || '—'}</dd>
           <dt>Role</dt><dd><Badge value={data.role} /></dd>
@@ -96,6 +171,21 @@ function UserDetail({ id, onClose, onChanged }) {
           <dt>Unpaid wins</dt><dd>{data.payment_defaults}</dd>
           {data.bidding_blocked_until && <><dt>Bidding blocked</dt><dd>{new Date(data.bidding_blocked_until).getFullYear() > 9000 ? 'Permanently' : `Until ${dateTime(data.bidding_blocked_until)}`}</dd></>}
         </dl>
+
+        {data.role !== 'admin' && !data.is_email_verified && (
+          <div className="adm-actions-row left">
+            <button type="button" className="adm-btn primary" onClick={() => setDialog({
+              title: `Mark ${data.email} as verified`, confirmLabel: 'Mark verified', reasonRequired: false, reasonLabel: null,
+              description: 'Use this when the sign-up code never arrived and you have confirmed the address with the user.',
+              onConfirm: async () => { await markEmailVerified(id); done(`${data.email} is now verified.`); },
+            })}><MailCheck size={15} /> Mark email verified</button>
+            {data.is_active && <button type="button" className="adm-btn" onClick={() => setDialog({
+              title: `Resend code to ${data.email}`, confirmLabel: 'Send new code', reasonRequired: false, reasonLabel: null,
+              description: 'A fresh 6-digit sign-up code is emailed now. Any older code stops working.',
+              onConfirm: async () => { await resendUserCode(id); done(`A new code was sent to ${data.email}.`); },
+            })}><Send size={15} /> Resend code</button>}
+          </div>
+        )}
 
         {data.role !== 'admin' && (
           <div className="adm-actions-row left">

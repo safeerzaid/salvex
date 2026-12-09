@@ -14,7 +14,7 @@ import uuid
 from decimal import Decimal
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -24,6 +24,7 @@ from app.api.pagination import PaginationParams, paginate, pagination_params
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
+from app.models.email_failure import EmailFailure
 from app.models.contact import CONTACT_STATUSES, ContactMessage
 from app.models.auction import AUCTION_STATUSES, OPEN_STATUSES as OPEN_AUCTION_STATUSES, Auction
 from app.models.auction_bid import AuctionBid
@@ -36,6 +37,9 @@ from app.models.enquiry import ENQUIRY_STATUSES, VehicleEnquiry
 from app.models.user import User, format_buyer_id, parse_buyer_id
 from app.schemas.admin import (
     AdminDashboard,
+    AdminEmailTestRequest,
+    AdminEmailTestResult,
+    EmailFailureOut,
     AdminUserDetail,
     AdminUserOut,
     AuditLogOut,
@@ -71,6 +75,8 @@ from app.api.parts import page_of as parts_page
 from app.api.uploads import read_body_capped
 from app.core.audit import record_audit
 from app.core.config import settings
+from app.services import email as email_services
+from app.services.auth_service import AuthService
 from app.services.image_meta import strip_metadata
 from app.services.kyc_files import JPEG, PNG, validate_upload
 from app.services.storage import PrivateStorage, get_private_storage
@@ -221,6 +227,65 @@ async def change_user_role(user_id: uuid.UUID, body: ChangeRoleRequest,
     detail = await _user_detail(db, user)
     await db.commit()
     return detail
+
+
+@router.post("/users/{user_id}/verify-email", response_model=AdminUserDetail,
+             summary="Mark the user's email address as verified (for a code that never arrived)")
+async def admin_verify_email(user_id: uuid.UUID, ctx: AuthContext = Depends(require_csrf),
+                             db: AsyncSession = Depends(get_db)):
+    user = await user_management.mark_email_verified(db, ctx.user, user_id)
+    detail = await _user_detail(db, user)
+    await db.commit()
+    return detail
+
+
+@router.post("/users/{user_id}/resend-code", response_model=AdminUserDetail,
+             summary="Email the user a fresh sign-up code (409 if already verified)")
+async def admin_resend_code(user_id: uuid.UUID, background_tasks: BackgroundTasks,
+                            ctx: AuthContext = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise ApiError(404, "User not found.", "user_not_found")
+    service = AuthService(db, email_services.get_email_service(), defer_email=True)
+    await service.send_signup_code_by_admin(user)
+    await record_audit(db, actor=ctx.user, action="user.resend_code", target_type="user", target_id=user.id,
+                       details={"target_role": user.role})
+    detail = await _user_detail(db, user)
+    await db.commit()                      # the email is sent only after the new code is saved
+    background_tasks.add_task(service.send_pending_emails)
+    return detail
+
+
+@router.post("/email/test", response_model=AdminEmailTestResult,
+             summary="Send one test email with the server's SMTP settings and show the result")
+async def admin_email_test(body: AdminEmailTestRequest, ctx: AuthContext = Depends(require_csrf),
+                           db: AsyncSession = Depends(get_db)):
+    warnings = []
+    if settings.EMAIL_PROVIDER != "smtp":
+        warnings.append("EMAIL_PROVIDER is not 'smtp', so the app itself does not send email over SMTP.")
+    if settings.SMTP_USER and settings.SMTP_FROM_EMAIL.strip().lower() != settings.SMTP_USER.strip().lower():
+        warnings.append("SMTP_FROM_EMAIL differs from SMTP_USER: many providers refuse to send from it.")
+    if settings.SMTP_PORT == 465:
+        warnings.append("Port 465 is often blocked on Hetzner servers; use 587 (STARTTLS).")
+    result = AdminEmailTestResult(ok=True, smtp_host=settings.SMTP_HOST, smtp_port=settings.SMTP_PORT,
+                                  smtp_user=settings.SMTP_USER, smtp_from_email=settings.SMTP_FROM_EMAIL,
+                                  warnings=warnings)
+    try:
+        await email_services.SmtpEmailService().send_test_email(body.to)   # same path as `app.cli smtp-test`
+    except email_services.EmailDeliveryError as exc:
+        result.ok, result.error_class, result.error_message = False, exc.error_class, exc.error_message
+    await record_audit(db, actor=ctx.user, action="email.test", target_type="email", target_id=None,
+                       details={"to": email_services.mask_email(body.to), "ok": result.ok,
+                                "error_class": result.error_class})
+    await db.commit()
+    return result
+
+
+@router.get("/email/failures", response_model=Page[EmailFailureOut], summary="Emails that could not be delivered")
+async def admin_email_failures(params: PaginationParams = Depends(pagination_params),
+                               db: AsyncSession = Depends(get_db)):
+    stmt = select(EmailFailure).order_by(EmailFailure.created_at.desc(), EmailFailure.id)
+    return await paginate(db, stmt, params, EmailFailureOut)
 
 
 # ---------------------------------------------------------------------------- KYC review

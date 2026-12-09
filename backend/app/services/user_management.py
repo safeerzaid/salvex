@@ -122,3 +122,16 @@ async def active_session_count(db: AsyncSession, user_id: uuid.UUID) -> int:
             AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None),
             AuthSession.expires_at > now, AuthSession.last_seen_at > idle_cutoff)
     )).scalar_one()
+
+
+async def mark_email_verified(db: AsyncSession, actor: User, user_id: uuid.UUID) -> User:
+    """Admin help for a user whose code never arrived: confirm the email address by hand."""
+    target = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
+    if target is None:
+        raise ApiError(404, "User not found.", "user_not_found")
+    if target.is_email_verified:
+        raise ApiError(409, "This email address is already verified.", "already_verified")
+    target.is_email_verified = True
+    await record_audit(db, actor=actor, action="user.verify_email", target_type="user", target_id=target.id,
+                       details={"target_role": target.role})
+    return target

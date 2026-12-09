@@ -113,3 +113,34 @@ class AdminDashboard(BaseModel):
     enquiries_new: int = 0                  # Ready to Lift "I'm interested" not yet handled
     ready_to_lift_available: int = 0
     server_time: datetime
+
+
+# ---------------------------------------------------------------------------- email delivery (admin tools)
+class EmailFailureOut(BaseModel):
+    """One email that could not be delivered (admin only: it holds the full address)."""
+    id: uuid.UUID
+    created_at: datetime
+    purpose: str
+    recipient_email: str
+    error_class: str
+    error_message: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminEmailTestRequest(BaseModel):
+    to: str = Field(..., min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$",
+                    description="Address that should receive the test email")
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AdminEmailTestResult(BaseModel):
+    ok: bool
+    error_class: Optional[str] = None
+    error_message: Optional[str] = None
+    smtp_host: str
+    smtp_port: int
+    smtp_user: str
+    smtp_from_email: str
+    warnings: list[str] = []
