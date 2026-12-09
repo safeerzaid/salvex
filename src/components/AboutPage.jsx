@@ -118,7 +118,7 @@ export default function AboutPage({ onExploreClick, onRegisterClick }) {
           <div className="ab-hero-visual">
             <div className="ab-photo">
               <img
-                src="https://i.pinimg.com/736x/8e/f5/c5/8ef5c5059bc189b20b3e6ef4f4cfbb98.jpg"
+                src="/images/about-facility.webp"
                 alt="Salvex Auction - Verified Inventory"
                 loading="eager"
               />
