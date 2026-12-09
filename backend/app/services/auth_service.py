@@ -21,7 +21,8 @@ from app.core.security import (
 )
 from app.core.errors import ApiError
 from app.models.user import AuthSession, AuthToken, User
-from app.services.email import BaseEmailService
+from app.services.email import BaseEmailService, EmailDeliveryError, mask_emails_in_text
+from app.services.email_failures import report_email_failure
 from app.services.sms import BaseSmsService, get_sms_service
 
 logger = logging.getLogger("salvex.auth")
@@ -98,7 +99,8 @@ class AuthService:
         self.email_service = email_service
         self.defer_email = defer_email
         self._sms_service = sms_service
-        self._pending: List[Callable[[], Awaitable[object]]] = []
+        # (factory, purpose, recipient): the purpose and recipient are only used to report a failed delivery
+        self._pending: List[Tuple[Callable[[], Awaitable[object]], str, Optional[str]]] = []
 
     @property
     def sms_service(self) -> BaseSmsService:
@@ -107,19 +109,29 @@ class AuthService:
         return self._sms_service
 
     # ------------------------------------------------------------------ helpers
-    async def _emit(self, factory: Callable[[], Awaitable[object]]) -> None:
+    async def _emit(self, factory: Callable[[], Awaitable[object]], purpose: str = "email",
+                    recipient: Optional[str] = None) -> None:
+        """`recipient` is the email address (None for SMS); with `purpose` it identifies a failed delivery."""
         if self.defer_email:
-            self._pending.append(factory)
+            self._pending.append((factory, purpose, recipient))
         else:
             await factory()
 
     async def send_pending_emails(self) -> None:
         pending, self._pending = self._pending, []
-        for factory in pending:
+        for factory, purpose, recipient in pending:
+            failure: Optional[EmailDeliveryError] = None
             try:
-                await factory()
+                result = await factory()
             except Exception as exc:  # delivery problems must never surface to (or crash) the request
                 logger.error("Queued email could not be delivered: %s", type(exc).__name__)
+                failure = EmailDeliveryError(type(exc).__name__, mask_emails_in_text(str(exc))[:1000])
+            else:
+                if isinstance(result, tuple) and result and result[0] is False:
+                    failure = getattr(self.email_service, "last_failure", None) or                         EmailDeliveryError("DeliveryFailed", mask_emails_in_text(str(result[1]))[:1000])
+            if failure is not None and recipient:   # email only; SMS failures are logged by the SMS service
+                await report_email_failure(purpose=purpose, recipient=recipient,
+                                           error_class=failure.error_class, error_message=failure.error_message)
 
     async def _get_user_by_email(self, clean_email: str) -> Optional[User]:
         res = await self.db.execute(select(User).where(User.email == clean_email))
@@ -227,7 +239,7 @@ class AuthService:
             return
         otp = await self._issue_code(user, PURPOSE_MOBILE)
         mobile = user.mobile
-        await self._emit(lambda: self.sms_service.send_verification_otp(mobile, otp))
+        await self._emit(lambda: self.sms_service.send_verification_otp(mobile, otp), "sms")
 
     async def send_mobile_code_signed_in(self, user: User, new_mobile: Optional[str] = None) -> None:
         """
@@ -272,7 +284,8 @@ class AuthService:
             raise ApiError(429, f"Please wait {settings.OTP_RESEND_COOLDOWN_SECONDS} seconds before asking "
                                 "for a new code.", "code_cooldown")
         otp = await self._issue_code(user, PURPOSE_VERIFY)
-        await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name))
+        await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name),
+                         "resend", user.email)
 
     async def verify_email_signed_in(self, user: User, otp: str) -> None:
         """Confirm the signed-in user's email address with the emailed code (raises ApiError on failure)."""
@@ -323,10 +336,11 @@ class AuthService:
         await self._send_signup_code(user)
         return user, None
 
-    async def _send_signup_code(self, user: User) -> None:
+    async def _send_signup_code(self, user: User, purpose: str = "register") -> None:
         """The code that finishes sign-up always goes to the email address."""
         otp = await self._issue_code(user, PURPOSE_VERIFY)
-        await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name))
+        await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name),
+                         purpose, user.email)
 
     async def register_public(
         self,
@@ -375,7 +389,8 @@ class AuthService:
         # Existing verified (or suspended) account: spend the same time as a real registration.
         await asyncio.to_thread(dummy_password_check, password)
         if user.is_active:
-            await self._emit(lambda: self.email_service.send_account_exists_notice(user.email, user.name))
+            await self._emit(lambda: self.email_service.send_account_exists_notice(user.email, user.name),
+                             "register", user.email)
 
     # ------------------------------------------------------------------ email verification
     async def verify_email_otp(self, email: str, otp: str) -> Tuple[bool, str]:
@@ -450,9 +465,11 @@ class AuthService:
 
         otp = await self._issue_code(user, purpose)
         if purpose == PURPOSE_RESET:
-            await self._emit(lambda: self.email_service.send_password_reset_otp(user.email, otp, user.name))
+            await self._emit(lambda: self.email_service.send_password_reset_otp(user.email, otp, user.name),
+                             "reset", user.email)
         else:
-            await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name))
+            await self._emit(lambda: self.email_service.send_verification_otp(user.email, otp, user.name),
+                             "resend", user.email)
         return True, GENERIC_RESEND_MESSAGE
 
     # ------------------------------------------------------------------ sessions
@@ -585,7 +602,8 @@ class AuthService:
         await self._invalidate_unused_codes(user.id, PURPOSE_RESET)
         await self.revoke_all_sessions(user.id, reason="password_reset")  # every device is signed out
         await self.db.flush()
-        await self._emit(lambda: self.email_service.send_password_changed_notice(user.email, user.name))
+        await self._emit(lambda: self.email_service.send_password_changed_notice(user.email, user.name),
+                         "password_changed", user.email)
 
     async def reset_password_with_otp(self, email: str, otp: str, new_password: str) -> Tuple[bool, str]:
         """Service-level reset with detailed messages (the public API uses reset_password_public)."""

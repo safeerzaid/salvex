@@ -13,10 +13,12 @@ from app.models.spare_part import PartRequest, SparePart
 from app.models.contact import ContactMessage
 from app.models.fee_payment import FeePayment
 from app.models.enquiry import VehicleEnquiry
+from app.models.email_failure import EmailFailure
 
 __all__ = [
     "Base", "User", "user_watchlist", "AuthToken", "AuthSession", "VehicleLot", "Bid", "AuditLog",
     "KycSubmission", "KycDocument", "KycDecision", "Vehicle", "VehiclePhoto", "Auction", "AuctionBid", "Order",
     "Notification", "SparePart", "PartRequest", "ContactMessage", "FeePayment", "VehicleEnquiry",
+    "EmailFailure",
 ]
 

@@ -15,6 +15,7 @@ import asyncio
 import html
 import json
 import logging
+import re
 import smtplib
 import ssl
 from abc import ABC, abstractmethod
@@ -197,12 +198,45 @@ def read_dev_outbox(path: Optional[str] = None) -> List[dict]:
     return [json.loads(line) for line in outbox.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+_EMAIL_IN_TEXT = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def mask_emails_in_text(text: str) -> str:
+    """Error texts from SMTP servers can contain addresses; mask each one (a***@domain)."""
+    return _EMAIL_IN_TEXT.sub(lambda m: mask_email(m.group(0)), text or "")
+
+
+class EmailDeliveryError(Exception):
+    """A failed delivery: the exception class name and a message with addresses masked."""
+
+    def __init__(self, error_class: str, error_message: str):
+        super().__init__(f"{error_class}: {error_message}")
+        self.error_class = error_class
+        self.error_message = error_message
+
+
 class SmtpEmailService(TemplatedEmailService):
     """Real delivery over SMTP with certificate verification (STARTTLS, or implicit TLS on 465)."""
 
+    def __init__(self) -> None:
+        # Details of the most recent failed delivery by this instance (None after a success), so the
+        # caller can record why a message was not sent. Codes and passwords are never part of it.
+        self.last_failure: Optional[EmailDeliveryError] = None
+
+    async def send_test_email(self, to_email: str) -> None:
+        """Send one test message through the normal delivery path; raises EmailDeliveryError on failure."""
+        text = ("This is a test message from the Salvex Auction platform.\n\n"
+                "If you received it, outgoing email (SMTP) is working.")
+        ok, _ = await self._deliver(to_email, "Salvex SMTP test", text,
+                                    self._wrap_html(f"<p>{html.escape(text).replace(chr(10), '<br>')}</p>"))
+        if not ok:
+            raise self.last_failure or EmailDeliveryError("DeliveryFailed", "unknown error")
+
     async def _deliver(self, to_email: str, subject: str, text: str, html_body: str) -> Tuple[bool, str]:
+        self.last_failure = None
         if not settings.SMTP_HOST:
             logger.error("SMTP is not configured; email to %s was not sent", mask_email(to_email))
+            self.last_failure = EmailDeliveryError("SmtpNotConfigured", "SMTP_HOST is empty")
             return False, "SMTP is not configured"
 
         msg = EmailMessage()
@@ -228,8 +262,9 @@ class SmtpEmailService(TemplatedEmailService):
         try:
             await asyncio.to_thread(_send)
             return True, "Email sent"
-        except Exception as exc:  # never log the exception text: it can contain addresses
+        except Exception as exc:  # the raw exception text can contain addresses: only the masked form is kept
             logger.error("Email delivery to %s failed: %s", mask_email(to_email), type(exc).__name__)
+            self.last_failure = EmailDeliveryError(type(exc).__name__, mask_emails_in_text(str(exc))[:1000])
             return False, f"Email delivery error: {type(exc).__name__}"
 
 
