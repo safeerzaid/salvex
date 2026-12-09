@@ -34,12 +34,12 @@ export default function PageLoader({ onLoadingComplete }) {
           }
         });
 
-        tl.to(progressLineRef.current, { scaleX: 1, duration: 0.4, ease: 'linear' })
-          .to(overlayRef.current, { opacity: 0, duration: 0.3, ease: 'power2.inOut' });
+        tl.to(progressLineRef.current, { scaleX: 1, duration: 0.2, ease: 'linear' })
+          .to(overlayRef.current, { opacity: 0, duration: 0.15, ease: 'power2.inOut' });
         return;
       }
 
-      // Standard cinematic luxury sequence
+      // Short branded sequence: about 0.45 s in total, so the page is never held back by the loader
       const tl = gsap.timeline({
         onComplete: () => {
           document.body.style.overflow = originalOverflow;
@@ -55,47 +55,43 @@ export default function PageLoader({ onLoadingComplete }) {
         .set(progressLineRef.current, { scaleX: 0 })
         .set(metaRef.current, { opacity: 0 })
 
-        // 0.1s: Logo begins fading in with subtle scale
+        // 0 - 0.15s: Logo fades in with subtle scale
         .to(logoRef.current, {
           opacity: 1,
           scale: 1,
-          duration: 0.7,
-          ease: 'power3.out',
-          delay: 0.1
+          duration: 0.15,
+          ease: 'power3.out'
         })
 
         // Reveal progress meta information
         .to(metaRef.current, {
           opacity: 1,
-          duration: 0.35,
+          duration: 0.1,
           ease: 'power2.out'
-        }, '-=0.3')
+        }, '-=0.1')
 
-        // 0.5s - 1.4s: Red loading line progresses to 100%
+        // 0.05s - 0.3s: Red loading line progresses to 100%
         .to(progressLineRef.current, {
           scaleX: 1,
-          duration: 0.9,
+          duration: 0.25,
           ease: 'power2.inOut'
-        }, '-=0.15')
+        }, '-=0.1')
 
         // Synchronized subtle progress percentage (0% -> 35% -> 72% -> 100%)
         .to(progressObj, {
           value: 100,
-          duration: 0.9,
+          duration: 0.25,
           ease: 'power2.inOut',
           onUpdate: () => {
             setProgressVal(Math.round(progressObj.value));
           }
         }, '<')
 
-        // Micro-pause at 100%
-        .to({}, { duration: 0.22 })
-
-        // 8. EXIT ANIMATION: Smooth fade out with slight upward movement
+        // 0.3s - 0.45s: Smooth fade out with slight upward movement
         .to(overlayRef.current, {
           opacity: 0,
           y: -20,
-          duration: 0.55,
+          duration: 0.15,
           ease: 'power3.inOut'
         });
     }, overlayRef);

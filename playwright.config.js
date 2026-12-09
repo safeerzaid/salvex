@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  // The site starts with a ~3 second loader and the first page load compiles the app, so allow more than 30s.
+  // The site starts with a short (~0.5 s) loader, but the first page load compiles the app, so allow more than 30s.
   timeout: 60000,
   expect: { timeout: 10000 },
   fullyParallel: false,

@@ -28,7 +28,7 @@ function attachConsoleAndAssetListeners(page) {
   return errors;
 }
 
-// The start-up loader covers the page (and blocks clicks) for a few seconds.
+// The start-up loader covers the page (and blocks clicks) for about half a second after the app has loaded.
 async function openAndWait(page, path) {
   await page.goto(path);
   await expect(page.locator('#main-content')).toBeVisible();
