@@ -135,3 +135,44 @@ async def test_successful_delivery_records_nothing(api):
     async with api.db() as session:
         rows = (await session.execute(select(EmailFailure).where(EmailFailure.recipient_email == email))).scalars().all()
     assert rows == []
+
+
+# ------------------------------------------------------------------ T2: python -m app.cli smtp-test
+def test_smtp_test_command_reports_the_exact_failure_and_never_the_password(monkeypatch, capsys):
+    from app import cli
+
+    _failing_smtp(monkeypatch)
+    monkeypatch.setattr(settings, "SMTP_PORT", 465)
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "info@salvexauction.in")
+    monkeypatch.setattr("app.services.email.smtplib.SMTP_SSL", FailingSmtp)
+    code = cli.main(["smtp-test", "--to", "someone@gmail.com"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "SMTP_HOST:       smtp.example.test" in out and "SMTP_PORT:       465" in out
+    assert "SMTP_USER:       noreply@salvexauction.in" in out and "SMTP_FROM_EMAIL: info@salvexauction.in" in out
+    assert "SMTP_FROM_EMAIL differs from SMTP_USER" in out
+    assert "port 465 is often blocked" in out
+    assert "FAILED: SMTPAuthenticationError:" in out
+    assert "not-the-real-password" not in out
+
+
+def test_smtp_test_command_success(monkeypatch, capsys):
+    from app import cli
+
+    sent = []
+
+    class OkSmtp(FailingSmtp):
+        def login(self, user, password):
+            pass
+
+        def send_message(self, msg):
+            sent.append(msg["To"])
+
+    _failing_smtp(monkeypatch)
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "noreply@salvexauction.in")
+    monkeypatch.setattr("app.services.email.smtplib.SMTP", OkSmtp)
+    code = cli.main(["smtp-test", "--to", "someone@gmail.com"])
+    out = capsys.readouterr().out
+    assert code == 0 and sent == ["someone@gmail.com"]
+    assert out.strip().splitlines()[-1].startswith("OK:")
+    assert "WARNING: SMTP_FROM_EMAIL" not in out and "port 465" not in out

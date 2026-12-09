@@ -4,6 +4,7 @@ Operator commands. Run from the backend folder with the project's virtual enviro
     python -m app.cli create-admin --email boss@example.com --name "Boss Name"
     python -m app.cli create-admin --email existing@example.com --promote-existing
     python -m app.cli dev-last-code someone@example.com        (development/test only)
+    python -m app.cli smtp-test --to someone@example.com        (sends one test email over SMTP)
 
 The administrator password is typed at a hidden prompt and is never printed, logged or passed on
 the command line. These commands use whichever database DATABASE_URL points at, so check
@@ -75,6 +76,36 @@ def _dev_last_code(args: argparse.Namespace) -> int:
     return 0
 
 
+def _smtp_test(args: argparse.Namespace) -> int:
+    """Send one test email with the app's own SMTP settings and send code; report the exact failure."""
+    from app.services.email import EmailDeliveryError, SmtpEmailService
+
+    print(f"Environment:     {settings.APP_ENV}")
+    print(f"EMAIL_PROVIDER:  {settings.EMAIL_PROVIDER}")
+    print(f"SMTP_HOST:       {settings.SMTP_HOST or '(empty)'}")
+    print(f"SMTP_PORT:       {settings.SMTP_PORT}")
+    print(f"SMTP_USER:       {settings.SMTP_USER or '(empty)'}")
+    print(f"SMTP_FROM_EMAIL: {settings.SMTP_FROM_EMAIL or '(empty)'}")
+    print(f"SMTP_PASSWORD:   {'(set)' if settings.SMTP_PASSWORD else '(empty)'}")   # never the value
+    print(f"Sending to:      {args.to}")
+    if settings.EMAIL_PROVIDER != "smtp":
+        print("WARNING: EMAIL_PROVIDER is not 'smtp', so the app itself does not send email over SMTP.")
+    if settings.SMTP_USER and settings.SMTP_FROM_EMAIL.strip().lower() != settings.SMTP_USER.strip().lower():
+        print("WARNING: SMTP_FROM_EMAIL differs from SMTP_USER. Many providers (Zoho, Gmail) refuse to send "
+              "from an address the login does not own.")
+    if settings.SMTP_PORT == 465:
+        print("WARNING: port 465 is often blocked for outgoing mail on Hetzner servers; "
+              "use 587 (STARTTLS) if this test times out.")
+
+    try:
+        asyncio.run(SmtpEmailService().send_test_email(args.to))
+    except EmailDeliveryError as exc:
+        print(f"FAILED: {exc.error_class}: {exc.error_message}")
+        return 1
+    print("OK: the test email was accepted by the SMTP server. Check the inbox (and the spam folder).")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -87,9 +118,14 @@ def main(argv=None) -> int:
     code = sub.add_parser("dev-last-code", help="Show the newest developer-outbox email (or SMS) for an address or mobile")
     code.add_argument("email", help="email address, or mobile number for the SMS code")
 
+    smtp = sub.add_parser("smtp-test", help="Send one test email with the configured SMTP settings")
+    smtp.add_argument("--to", required=True, help="address that should receive the test email")
+
     args = parser.parse_args(argv)
     if args.command == "create-admin":
         return asyncio.run(_create_admin(args))
+    if args.command == "smtp-test":
+        return _smtp_test(args)
     return _dev_last_code(args)
 
 
