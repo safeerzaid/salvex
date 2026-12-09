@@ -80,7 +80,7 @@ export default function BidderDashboard() {
     <div className="salvex-bidder-dashboard-page bd-page">
       <div className="bd-frame">
         <aside className="bd-rail" aria-label="Dashboard sections">
-          <Link to="/" className="bd-rail-brand" aria-label="Salvex home"><img src="/images/lg.png" alt="" /></Link>
+          <Link to="/" className="bd-rail-brand" aria-label="Salvex home"><img src="/images/lg.webp" alt="" /></Link>
           <nav className="bd-rail-nav">
             {TABS.map((t) => {
               const alert = (t.id === 'my-bids' && outbid.length > 0) || (t.id === 'won' && (payable.length > 0 || toContact.length > 0))
@@ -104,7 +104,7 @@ export default function BidderDashboard() {
 
         <main className="bd-main">
           <header className="bd-top">
-            <Link to="/" className="bd-top-home" aria-label="Salvex home"><img src="/images/lg.png" alt="" /></Link>
+            <Link to="/" className="bd-top-home" aria-label="Salvex home"><img src="/images/lg.webp" alt="" /></Link>
             <h1>{current.id === 'overview' ? 'Overview' : current.label}</h1>
             <div className="bd-top-right">
               <span className={`bd-kyc-chip kyc-${kycStatus}`}><ShieldCheck size={14} /> {KYC_LABELS[kycStatus] || kycStatus}</span>

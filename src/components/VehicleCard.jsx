@@ -146,7 +146,7 @@ export default function VehicleCard({
           className="salvex-card-img"
           loading="lazy"
           onError={(e) => {
-            e.currentTarget.src = '/images/porsche-gt3.jpg';
+            e.currentTarget.src = '/images/porsche-gt3.webp';
           }}
         />
 

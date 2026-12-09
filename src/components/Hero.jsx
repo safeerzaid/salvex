@@ -3,15 +3,15 @@ import { ArrowRight } from 'lucide-react';
 
 const HERO_SLIDES = [
   {
-    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/v1790837270/new_ahotww.png',
+    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/f_auto,q_auto,c_limit,w_2400/v1790837270/new_ahotww.png',
     alt: 'Salvex Auction Fleet - Mercedes-AMG GT Coupe'
   },
   {
-    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/v1790837379/new2_zuo5hc.png',
+    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/f_auto,q_auto,c_limit,w_2400/v1790837379/new2_zuo5hc.png',
     alt: 'Salvex Auction Fleet - Luxury High-Performance Vehicle'
   },
   {
-    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/v1790839477/Blue_Mercedes_G-Class_Overlook_fy0fu0.png',
+    url: 'https://res.cloudinary.com/ddluoarzr/image/upload/f_auto,q_auto,c_limit,w_2400/v1790839477/Blue_Mercedes_G-Class_Overlook_fy0fu0.png',
     alt: 'Salvex Auction Fleet - Blue Mercedes G-Class Overlook'
   }
 ];

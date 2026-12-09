@@ -24,10 +24,12 @@ export default function AboutSection({ onAboutClick }) {
           <div className="about-image-column">
             <div className="about-image-wrapper">
               <img
-                src="/images/about-facility.jpg"
+                src="/images/about-facility.webp"
                 alt="Salvex Auction Logistics and Inspection Facility"
                 className="about-facility-image"
                 loading="lazy"
+                width={1376}
+                height={768}
               />
             </div>
           </div>

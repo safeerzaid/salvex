@@ -116,7 +116,7 @@ export default function PageLoader({ onLoadingComplete }) {
         {/* Salvex Auction brand logo */}
         <div className="loader-logo-wrapper" ref={logoRef}>
           <img
-            src="/images/lg.png"
+            src="/images/lg.webp"
             alt="Salvex Auction"
             className="loader-salvex-logo"
             width={350}

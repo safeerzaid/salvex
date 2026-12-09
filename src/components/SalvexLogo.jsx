@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function SalvexLogo({ variant = 'dark', className = '', height = 62, maxHeight, src, style = {} }) {
   const effectiveMaxHeight = maxHeight || (typeof height === 'number' ? `${height + 12}px` : '80px');
-  const logoSrc = src || (variant === 'light' || variant === 'brand' ? '/images/lg.png' : '/images/whitelogo.png');
+  const logoSrc = src || (variant === 'light' || variant === 'brand' ? '/images/lg.webp' : '/images/whitelogo.webp');
 
   return (
     <img

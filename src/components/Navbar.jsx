@@ -210,7 +210,7 @@ export default function Navbar({
               tabIndex={0}
               title="Salvex Auction Home"
             >
-              <SalvexLogo variant="light" height={64} src="/images/lg.png" />
+              <SalvexLogo variant="light" height={64} src="/images/lg.webp" />
             </div>
 
             {/* DESKTOP ONLY: List Your Vehicle + Wishlist + Login + Register CTA */}

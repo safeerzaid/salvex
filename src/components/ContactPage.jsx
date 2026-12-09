@@ -91,7 +91,7 @@ export default function ContactPage({ onShowToast }) {
           </div>
 
           <div className="ct-band-visual" aria-hidden="true">
-            <img src="/images/hero_daylight_mercedes.jpg" alt="" />
+            <img src="/images/hero_daylight_mercedes.webp" alt="" />
             <span className="ct-glass"><Clock size={16} /> Mon - Sat · 9:00 AM - 6:00 PM</span>
           </div>
         </div>

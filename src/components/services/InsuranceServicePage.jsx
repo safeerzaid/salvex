@@ -103,7 +103,7 @@ export default function InsuranceServicePage() {
           </div>
 
           <div className="ins-hero-visual" aria-hidden="true">
-            <img src="/images/mercedes-sclass.jpg" alt="" />
+            <img src="/images/mercedes-sclass.webp" alt="" />
             <span className="ins-glass"><ShieldCheck size={16} /> Vehicle Insurance</span>
           </div>
         </div>

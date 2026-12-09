@@ -112,7 +112,7 @@ export default function AdminConsole() {
       <div className="adm-shell">
         <aside className="adm-sidebar">
           <div className="adm-brand">
-            <span className="adm-brand-mark"><img src="/images/lg.png" alt="" /></span>
+            <span className="adm-brand-mark"><img src="/images/lg.webp" alt="" /></span>
             <div><strong>Salvex Admin</strong><span>{user?.name}</span></div>
           </div>
           <nav className="adm-nav" aria-label="Admin sections">
