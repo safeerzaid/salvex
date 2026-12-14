@@ -7,6 +7,9 @@ Indian time). Steps:
 
   check    - every row is validated (same rules as the vehicle form) and nothing is saved;
   import   - the valid rows are saved as draft vehicles in ONE transaction; rows with errors are skipped and listed;
+             a vehicle that is already on the site and free to be auctioned again (its last auction has finished
+             and no sale still stands) is NOT refused: its details are updated from the row and it is auctioned
+             again ("re-auction", client 2026-12-14). It stays one vehicle record, so its history stays with it;
   publish  - after the photos are uploaded (normal photo route), each vehicle is submitted + approved and, when the
              row had auction columns, its auction is created. One vehicle at a time, each saved on its own, so one
              problem (e.g. no photo yet) never blocks the others. The same step creates auctions for several
@@ -309,13 +312,21 @@ async def check_rows(db: AsyncSession, data: bytes, default_category: str = "ins
                         "claim_number": (vehicle or {}).get("claim_number") or raw.get("claim_number", "")[:60],
                         "category": (vehicle or {}).get("category") or "", "vehicle": vehicle, "auction": auction,
                         "errors": errors})
+    for r in results:
+        r["existing_vehicle_id"] = None
     regs = [r["registration_number"] for r in results if not r["errors"]]
     if regs:
-        taken = set((await db.execute(select(Vehicle.registration_number).where(
-            Vehicle.registration_number.in_(regs), Vehicle.status.in_(ACTIVE_STATUSES)))).scalars().all())
+        existing = {v.registration_number: v for v in (await db.execute(select(Vehicle).where(
+            Vehicle.registration_number.in_(regs), Vehicle.status.in_(ACTIVE_STATUSES)))).scalars().all()}
         for r in results:
-            if r["registration_number"] in taken and not r["errors"]:
-                r["errors"].append("Registration number is already on the website")
+            found = existing.get(r["registration_number"])
+            if found is None or r["errors"]:
+                continue
+            problem = await reupload_problem(db, found)
+            if problem:
+                r["errors"].append(problem)
+            else:
+                r["existing_vehicle_id"] = found.id          # re-auction: this row updates the vehicle on the site
     for r in results:
         if r["errors"]:
             r["vehicle"] = None
@@ -323,17 +334,51 @@ async def check_rows(db: AsyncSession, data: bytes, default_category: str = "ins
     return results
 
 
+async def reupload_problem(db: AsyncSession, vehicle: Vehicle) -> Optional[str]:
+    """Why a vehicle that is already on the site cannot be uploaded again right now (None = it can: re-auction)."""
+    from app.services.auctions import live_sale_order, open_auction_exists
+
+    if vehicle.status != "approved":
+        return ("Registration number is already on the website as an unfinished vehicle "
+                f"({vehicle.status.replace('_', ' ')}). Finish or reject it under Vehicles first")
+    if vehicle.sold_at is not None:
+        return "Registration number is already on the website and marked sold (Ready to Lift)"
+    if await open_auction_exists(db, vehicle.id):
+        return ("Registration number is already on the website in an auction that has not finished. "
+                "Close or cancel that auction first")
+    order = await live_sale_order(db, vehicle.id)
+    if order is not None:
+        return (f"Registration number is already on the website and was sold (order {order.number} still stands). "
+                "Cancel that order on the Orders screen first")
+    return None
+
+
 async def import_rows(db: AsyncSession, actor: User, data: bytes,
                       default_category: str = "insurance", default_listing: str = "auction") -> tuple[list[dict], list[dict]]:
     """Save the valid rows as draft vehicles (one transaction). Returns (created, skipped)."""
     results = await check_rows(db, data, default_category, default_listing)
-    created, skipped = [], []
+    created, skipped, reauctioned = [], [], []
     for r in results:
         if r["errors"]:
             skipped.append(r)
             continue
-        vehicle = Vehicle(owner_id=actor.id, status="draft", **r["vehicle"])
-        db.add(vehicle)
+        if r["existing_vehicle_id"]:
+            # Re-auction: update the vehicle that is already on the site (checked again under a row lock,
+            # in case an auction was opened for it since the check).
+            vehicle = (await db.execute(select(Vehicle).where(Vehicle.id == r["existing_vehicle_id"])
+                                        .with_for_update().execution_options(populate_existing=True))).scalar_one()
+            problem = await reupload_problem(db, vehicle)
+            if problem:
+                r["errors"].append(problem)
+                r["vehicle"], r["auction"] = None, None
+                skipped.append(r)
+                continue
+            for name, value in r["vehicle"].items():
+                setattr(vehicle, name, value)
+            reauctioned.append(vehicle.registration_number)
+        else:
+            vehicle = Vehicle(owner_id=actor.id, status="draft", **r["vehicle"])
+            db.add(vehicle)
         created.append((r, vehicle))
     try:
         await db.flush()
@@ -344,7 +389,8 @@ async def import_rows(db: AsyncSession, actor: User, data: bytes,
     out = [{**r, "vehicle_id": v.id} for r, v in created]
     if out:
         await record_audit(db, actor=actor, action="vehicle.bulk_import", target_type="vehicle", target_id=None,
-                           details={"created": len(out), "skipped": len(skipped),
+                           details={"created": len(out) - len(reauctioned), "reauction": len(reauctioned),
+                                    "skipped": len(skipped),
                                     "registrations": [c["registration_number"] for c in out][:500]})
     return out, skipped
 

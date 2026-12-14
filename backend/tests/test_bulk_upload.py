@@ -236,3 +236,55 @@ async def test_ready_to_lift_section_defaults_and_sold_filter(api, storage):
     assert (await api.client.post(f"/api/admin/vehicles/{vid}/mark-sold", headers=admin, json={})).status_code == 200
     assert any(v["id"] == vid for v in (await api.client.get(url + "true", headers=admin)).json()["items"])
     assert all(v["id"] != vid for v in (await api.client.get(url + "false", headers=admin)).json()["items"])
+
+
+# ---------------------------------------------------------------------------- re-upload = re-auction (client 2026-12-14)
+async def _published_with_auction(api, admin, reg):
+    """Import + photo + publish one vehicle with an auction; returns (vehicle_id, auction_id)."""
+    body = (await post(api, admin, "bulk-import", to_csv(row(reg, price="100000", start=when(24), end=when(26))))).json()
+    created = body["created"][0]
+    assert (await add_photo(api, admin, created["vehicle_id"])).status_code == 201
+    pub = await api.client.post("/api/admin/vehicles/bulk-publish", headers=admin,
+                                json={"items": [{"vehicle_id": created["vehicle_id"], "auction": created["auction"]}]})
+    return created["vehicle_id"], pub.json()["results"][0]["auction_id"]
+
+
+async def test_vehicle_on_the_site_can_be_uploaded_again_for_a_new_auction(api, storage):
+    _, admin = await make_admin(api)
+    reg = random_registration()
+    vehicle_id, first_auction = await _published_with_auction(api, admin, reg)
+
+    # while its auction has not finished, uploading it again is refused with the reason
+    busy = (await post(api, admin, "bulk-check", to_csv(row(reg, price="90000", start=when(48), end=when(50))))).json()
+    assert busy["valid"] == 0 and "not finished" in busy["rows"][0]["errors"][0] and not busy["rows"][0]["reauction"]
+
+    cancel = await api.client.post(f"/api/admin/auctions/{first_auction}/cancel", headers=admin,
+                                   json={"reason": "quote not reached"})
+    assert cancel.status_code == 200, cancel.text
+
+    # now the same vehicle uploads again: details updated, same record, a new auction
+    again = to_csv(row(reg, km="12345", location="Thrissur Yard", price="90000", start=when(48), end=when(50)))
+    checked = (await post(api, admin, "bulk-check", again)).json()
+    assert checked["valid"] == 1 and checked["rows"][0]["reauction"] is True, checked
+    imported = (await post(api, admin, "bulk-import", again)).json()
+    assert imported["skipped"] == [] and imported["created"][0]["vehicle_id"] == vehicle_id
+    assert imported["created"][0]["reauction"] is True
+    async with api.db() as db:
+        same = (await db.execute(select(Vehicle).where(Vehicle.registration_number == reg))).scalars().all()
+    assert len(same) == 1 and same[0].status == "approved" and same[0].location == "Thrissur Yard" and same[0].km_driven == 12345
+
+    pub = await api.client.post("/api/admin/vehicles/bulk-publish", headers=admin, json={"items": [
+        {"vehicle_id": vehicle_id, "auction": imported["created"][0]["auction"]}]})
+    result = pub.json()["results"][0]
+    assert result["error"] is None and result["auction_id"] and result["auction_id"] != first_auction
+    async with api.db() as db:
+        auctions = (await db.execute(select(Auction).where(Auction.vehicle_id == vehicle_id))).scalars().all()
+    assert len(auctions) == 2                                   # the old auction stays in the vehicle's history
+
+
+async def test_unfinished_draft_is_still_refused_on_upload(api, storage):
+    _, admin = await make_admin(api)
+    reg = random_registration()
+    await post(api, admin, "bulk-import", to_csv(row(reg)))     # a draft, not published yet
+    checked = (await post(api, admin, "bulk-check", to_csv(row(reg)))).json()
+    assert checked["valid"] == 0 and "unfinished vehicle (draft)" in checked["rows"][0]["errors"][0]

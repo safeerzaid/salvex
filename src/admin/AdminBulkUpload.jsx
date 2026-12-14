@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FolderOpen, ImagePlus, Loader2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FolderOpen, ImagePlus, Loader2, RefreshCcw, Upload } from 'lucide-react';
 import { bulkCheck, bulkImport, bulkPublish, bulkTemplateUrl } from '../api/admin';
 import { uploadVehiclePhoto } from '../api/photoPrep';
 import { getVehicle } from '../api/admin';
@@ -69,7 +69,9 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
   const problems = useMemo(() => (check ? check.rows.filter((r) => r.errors.length > 0) : []), [check]);
   const matched = useMemo(() => matchPhotos(photos, valid), [photos, valid]);
   const photoCount = (reg) => matched.byReg.get(regKey(reg))?.length || 0;
-  const withoutPhotos = valid.filter((r) => photoCount(r.registration_number) === 0).length;
+  // Re-auction rows are vehicles already on the site: they keep their photos (new ones are not added).
+  const reauctions = valid.filter((r) => r.reauction).length;
+  const withoutPhotos = valid.filter((r) => !r.reauction && photoCount(r.registration_number) === 0).length;
 
   const choose = async (picked, cat = category) => {
     if (!picked) return;
@@ -94,7 +96,8 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
     }
     const created = imported.created;
     // photos, a few at a time
-    const uploads = created.flatMap((c) => (matched.byReg.get(regKey(c.registration_number)) || []).map((f) => ({ c, f })));
+    const uploads = created.filter((c) => !c.reauction)
+      .flatMap((c) => (matched.byReg.get(regKey(c.registration_number)) || []).map((f) => ({ c, f })));
     const photoFailed = [];
     const photoOk = new Map();
     let done = 0;
@@ -111,7 +114,7 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
     });
     // publish (submit + approve) and create the auctions from the file
     const results = [];
-    const toPublish = publish ? created.filter((c) => photoOk.get(c.vehicle_id)) : [];
+    const toPublish = publish ? created.filter((c) => c.reauction || photoOk.get(c.vehicle_id)) : [];
     for (let i = 0; i < toPublish.length; i += PUBLISH_CHUNK) {
       setProgress({ stage: 'Publishing', done: i, total: toPublish.length });
       const chunk = toPublish.slice(i, i + PUBLISH_CHUNK).map((c) => ({ vehicle_id: c.vehicle_id, ...(c.auction ? { auction: c.auction } : {}) }));
@@ -191,6 +194,7 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
                   <div className="ok"><CheckCircle2 size={16} /> <strong>{check.valid}</strong> ready</div>
                   <div className={check.invalid ? 'bad' : ''}><AlertTriangle size={16} /> <strong>{check.invalid}</strong> with problems</div>
                   <div><strong>{check.with_auction}</strong> with auction</div>
+                  {reauctions > 0 && <div><RefreshCcw size={16} /> <strong>{reauctions}</strong> re-auction</div>}
                   {problems.length > 0 && (
                     <>
                       <label className="adm-check"><input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} /> Show only problems</label>
@@ -198,7 +202,8 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
                     </>
                   )}
                 </div>
-                {problems.length > 0 && <p className="adm-muted small">Rows with problems are skipped. Fix them in Excel and upload the file again later (rows already added are then refused as duplicates).</p>}
+                {problems.length > 0 && <p className="adm-muted small">Rows with problems are skipped. Fix them in Excel and upload the file again later.</p>}
+                {reauctions > 0 && <p className="adm-muted small">Re-auction: these vehicles are already on the site and their last auction has finished. Their details are updated from the file and they go to auction again with the auction times in the file. They keep their current photos.</p>}
                 <div className="adm-bulk-table">
                   <AdmTable>
                     <thead><tr><th>Row</th><th>Vehicle</th><th>Listing</th>{!rtl && <th>Category</th>}<th>Auction</th><th>Photos</th><th>Check</th></tr></thead>
@@ -210,8 +215,8 @@ export default function AdminBulkUpload({ onClose, onFinished, listing = 'auctio
                           <td>{r.listing_type === 'ready_to_lift' ? <Badge value="live" label="Ready to Lift" /> : 'Auction'}</td>
                           {!rtl && <td>{CATEGORIES[r.category] || '—'}</td>}
                           <td>{r.auction ? <div className="adm-two-line"><strong>{money(r.auction.starting_price)}</strong><span>{dateTime(r.auction.starts_at)}</span></div> : <span className="adm-muted">—</span>}</td>
-                          <td>{r.errors.length ? '' : photoCount(r.registration_number) || <span className="adm-muted">0</span>}</td>
-                          <td>{r.errors.length === 0 ? <Badge value="approved" label="OK" />
+                          <td>{r.errors.length ? '' : r.reauction ? <span className="adm-muted">kept</span> : photoCount(r.registration_number) || <span className="adm-muted">0</span>}</td>
+                          <td>{r.errors.length === 0 ? (r.reauction ? <Badge value="upcoming" label="Re-auction" /> : <Badge value="approved" label="OK" />)
                             : <ul className="adm-bulk-errors">{r.errors.map((e) => <li key={e}>{e}</li>)}</ul>}</td>
                         </tr>
                       ))}

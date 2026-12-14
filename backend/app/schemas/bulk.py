@@ -23,6 +23,7 @@ class BulkRow(BaseModel):
     category: str = ""
     auction: Optional[BulkAuction] = None
     errors: list[str]
+    reauction: bool = Field(False, description="Already on the site: the row updates that vehicle and auctions it again")
 
 
 class BulkCheckOut(BaseModel):

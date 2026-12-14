@@ -23,7 +23,8 @@ XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _rows(results: list[dict]) -> list[dict]:
-    return [{k: v for k, v in r.items() if k != "vehicle"} for r in results]
+    return [{**{k: v for k, v in r.items() if k not in ("vehicle", "existing_vehicle_id")},
+             "reauction": bool(r.get("existing_vehicle_id"))} for r in results]
 
 
 @router.get("/vehicles/bulk-template", summary="Download the vehicle upload template (Excel or CSV)")
