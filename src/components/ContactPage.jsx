@@ -23,6 +23,7 @@ function contactItems() {
   const place = COMPANY.address || COMPANY.city;
   return [
     COMPANY.phone && { id: 'phone', icon: Phone, label: 'Phone Number', value: COMPANY.phone, href: telLink(COMPANY.phone) },
+    COMPANY.phone2 && { id: 'phone2', icon: Phone, label: 'Phone Number', value: COMPANY.phone2, href: telLink(COMPANY.phone2) },
     COMPANY.whatsapp && { id: 'whatsapp', icon: MessageCircle, label: 'WhatsApp', value: COMPANY.whatsapp, href: waLink(COMPANY.whatsapp), external: true },
     COMPANY.email && { id: 'email', icon: Mail, label: 'Email', value: COMPANY.email, href: `mailto:${COMPANY.email}` },
     place && { id: 'address', icon: MapPin, label: 'Address', value: place, href: mapLink(place), external: true },

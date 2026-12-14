@@ -130,6 +130,12 @@ export default function Footer({ onNavigate, onOpenBidderModal, onOpenSellerModa
                     <span>{COMPANY.phone}</span>
                   </a>
                 )}
+                {COMPANY.phone2 && (
+                  <a href={telLink(COMPANY.phone2)} className="footer-contact-item footer-contact-phone">
+                    <span className="footer-contact-icon"><Phone size={13} /></span>
+                    <span>{COMPANY.phone2}</span>
+                  </a>
+                )}
                 {COMPANY.email && (
                   <a href={`mailto:${COMPANY.email}`} className="footer-contact-item">
                     <span className="footer-contact-icon"><Mail size={13} /></span>

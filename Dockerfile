@@ -2,7 +2,7 @@
 # /api, /docs and /openapi.json are forwarded to the backend, so the browser sees ONE domain
 # (secure cookies work and no CORS setup is needed).
 #
-# Build arguments (set in Coolify): VITE_COMPANY_PHONE, VITE_COMPANY_WHATSAPP, VITE_COMPANY_EMAIL,
+# Build arguments (set in Coolify): VITE_COMPANY_PHONE, VITE_COMPANY_PHONE_2, VITE_COMPANY_WHATSAPP, VITE_COMPANY_EMAIL,
 #   VITE_COMPANY_ADDRESS, VITE_COMPANY_CITY
 # Runtime environment: BACKEND_URL = internal address of the API container, e.g. http://salvex-api:8000
 FROM node:22-alpine AS build
@@ -11,6 +11,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ARG VITE_COMPANY_PHONE=""
+ARG VITE_COMPANY_PHONE_2=""
 ARG VITE_COMPANY_WHATSAPP=""
 ARG VITE_COMPANY_EMAIL=""
 ARG VITE_COMPANY_ADDRESS=""
