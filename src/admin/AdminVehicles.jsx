@@ -164,6 +164,7 @@ function AddVehicleWizard({ listing, onClose, onPublished, onAuction }) {
   const [vehicle, setVehicle] = useState(null);
   const [published, setPublished] = useState(null);
   const [resumed, setResumed] = useState(false);
+  const [relisted, setRelisted] = useState(false);
   const close = () => onClose(published ? null : vehicle);      // an unfinished vehicle stays as a draft
 
   return (
@@ -187,8 +188,15 @@ function AddVehicleWizard({ listing, onClose, onPublished, onAuction }) {
             const result = await createOrResumeDraft(body);
             setVehicle(result.vehicle);
             setResumed(result.resumed);
+            setRelisted(Boolean(result.relisted));
             setStep(2);
           }} />
+      )}
+      {relisted && step === 2 && (
+        <p className="adm-alert adm-alert-info" role="status">
+          {vehicle.registration_number} was already on the website (for example from an earlier auction). It now has
+          these details{listing === 'ready_to_lift' ? ' and is listed under Ready to Lift' : ''}. Its photos are kept; add or remove photos, then publish.
+        </p>
       )}
       {resumed && step === 2 && (
         <p className="adm-alert adm-alert-info" role="status">

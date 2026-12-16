@@ -97,3 +97,25 @@ async def test_only_admins_list_ready_to_lift(api, storage):
     vid = created.json()["id"]
     changed = await api.client.patch(f"/api/vehicles/{vid}", headers=seller, json=RTL)
     assert changed.status_code == 403 and changed.json()["code"] == "ready_to_lift_admin_only"
+
+
+async def test_a_vehicle_from_an_earlier_auction_can_be_moved_to_ready_to_lift(api, storage):
+    """Client, 2026-12-16: adding a vehicle to Ready to Lift that was auctioned before must work. The admin
+    screen does this by updating the vehicle already on the site; the server allows it once its auction is over."""
+    from test_bulk_upload import _published_with_auction
+    from test_vehicles import random_registration
+
+    _, admin = await make_admin(api)
+    vehicle_id, auction_id = await _published_with_auction(api, admin, random_registration())
+    move = {"listing_type": "ready_to_lift", "km_driven": 41000, "superdari": False}
+
+    blocked = await api.client.patch(f"/api/vehicles/{vehicle_id}", headers=admin, json=move)
+    assert blocked.status_code == 409 and blocked.json()["code"] == "vehicle_in_auction"
+
+    cancel = await api.client.post(f"/api/admin/auctions/{auction_id}/cancel", headers=admin, json={"reason": "no quote"})
+    assert cancel.status_code == 200, cancel.text
+    moved = await api.client.patch(f"/api/vehicles/{vehicle_id}", headers=admin, json=move)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["listing_type"] == "ready_to_lift" and moved.json()["status"] == "approved"
+    listed = (await api.client.get("/api/catalogue/vehicles?listing_type=ready_to_lift&page_size=100")).json()["items"]
+    assert vehicle_id in [v["id"] for v in listed]

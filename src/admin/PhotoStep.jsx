@@ -16,8 +16,11 @@ export function PhotoStep({ vehicleId, onBack, onConfirmed, confirmLabel = 'Conf
     setBusy(true);
     setError(null);
     try {
-      await submitVehicle(vehicleId);
-      await reviewVehicle(vehicleId, 'approve');
+      // A vehicle that is already on the site (approved) was only updated: it needs no new review.
+      if ((await getVehicle(vehicleId)).status !== 'approved') {
+        await submitVehicle(vehicleId);
+        await reviewVehicle(vehicleId, 'approve');
+      }
       onConfirmed(await getVehicle(vehicleId));
     } catch (err) {
       setError(err.message);

@@ -286,6 +286,7 @@ function NewAuctionWizard({ onClose, onCreated }) {
   const [vehicle, setVehicle] = useState(null);
   const [useExisting, setUseExisting] = useState(false);
   const [resumed, setResumed] = useState(false);
+  const [relisted, setRelisted] = useState(false);
   const close = () => onClose(vehicle ? { ...vehicle, stage: step } : null);   // what was saved before closing
 
   return (
@@ -314,6 +315,7 @@ function NewAuctionWizard({ onClose, onCreated }) {
                   const result = await createOrResumeDraft(body);
                   setVehicle(result.vehicle);
                   setResumed(result.resumed);
+                  setRelisted(Boolean(result.relisted));
                   setStep(2);
                 }} />
               {!vehicle && (
@@ -323,6 +325,11 @@ function NewAuctionWizard({ onClose, onCreated }) {
                 </p>
               )}
             </>
+          )}
+          {relisted && step === 2 && (
+            <p className="adm-alert adm-alert-info" role="status">
+              {vehicle.registration_number} was already on the website. It now has these details and gets a new auction; its photos are kept.
+            </p>
           )}
           {resumed && step === 2 && (
             <p className="adm-alert adm-alert-info" role="status">

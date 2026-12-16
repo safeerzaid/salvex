@@ -7,7 +7,13 @@ import { createVehicle, updateVehicle } from '../api/vehicles';
 const norm = (text) => (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const UNFINISHED = ['draft', 'changes_requested'];
 
-/** Create the vehicle, or update the unfinished draft with the same registration number. */
+/**
+ * Create the vehicle, or update the one already saved with the same registration number:
+ *  - an unfinished draft is continued (resumed);
+ *  - a vehicle already on the site (approved) is updated with these details, which can also move it
+ *    between Auction and Ready to Lift (relisted). The server refuses this, with the reason, while the
+ *    vehicle has an auction that has not finished or a sale that still stands (client, 2026-12-16).
+ */
 export async function createOrResumeDraft(body) {
   try {
     return { vehicle: await createVehicle(body), resumed: false };
@@ -17,6 +23,10 @@ export async function createOrResumeDraft(body) {
     const found = await listVehicles({ q: reg, page_size: 50 });
     const same = found.items.filter((v) => norm(v.registration_number) === reg);
     const draft = same.find((v) => UNFINISHED.includes(v.status));
+    const live = same.find((v) => v.status === 'approved');
+    if (!draft && live) {
+      return { vehicle: await updateVehicle(live.id, body), resumed: false, relisted: true };
+    }
     if (!draft) {
       // A vehicle is added once and can then be auctioned as many times as needed (client, 2026-11-26),
       // so this is not a dead end: say where it is and that a new auction is started from there.
