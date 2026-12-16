@@ -11,13 +11,35 @@ const EMPTY = { ...Object.fromEntries(VEHICLE_FIELDS.map((f) => [f.name, ''])), 
  */
 // The listing (auction / Ready to Lift) comes from where the vehicle is added, so it is never a field to choose:
 // `listing` fixes it ("auctionOnly" = auction, for the New auction wizard and sellers).
-export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Save vehicle', disabled, auctionOnly, listing }) {
+// `findExisting(registration)` (admin add forms only): when the registration number belongs to a vehicle that was
+// added before, its details are filled in for the empty fields, so they need not be typed again.
+export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Save vehicle', disabled, auctionOnly, listing, findExisting }) {
   const fixedListing = listing || (auctionOnly ? 'auction' : null);
   const [values, setValues] = useState(() => ({ ...EMPTY, ...pick(initial), ...(fixedListing ? { listing_type: fixedListing } : {}) }));
   const [options, setOptions] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [filledFrom, setFilledFrom] = useState(null);
+
+  const lookUp = async () => {
+    if (!findExisting || initial) return;
+    const reg = String(values.registration_number || '').trim();
+    if (!reg || reg === filledFrom) return;
+    try {
+      const existing = await findExisting(reg);
+      if (!existing) return;
+      const known = pick(existing);
+      setValues((v) => ({
+        ...v,
+        ...Object.fromEntries(Object.entries(known).filter(([name, value]) => String(v[name] ?? '').trim() === '' && value !== '')),
+        ...(fixedListing ? { listing_type: fixedListing } : {}),
+      }));
+      setFilledFrom(reg);
+    } catch {
+      // the lookup only saves typing; the form works without it
+    }
+  };
 
   useEffect(() => {
     getVehicleOptions().then(setOptions).catch(() => setMessage('Could not load the option lists. Please refresh.'));
@@ -71,12 +93,18 @@ export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Sa
               </Select>
             ) : (
               <input type={f.type || 'text'} value={values[f.name]} placeholder={f.placeholder} disabled={disabled}
-                inputMode={f.type === 'number' ? 'numeric' : undefined} onChange={(e) => set(f.name, e.target.value)} />
+                inputMode={f.type === 'number' ? 'numeric' : undefined} onChange={(e) => set(f.name, e.target.value)}
+                onBlur={f.name === 'registration_number' ? lookUp : undefined} />
             )}
             {errors[f.name] && <em>{errors[f.name]}</em>}
           </label>
         ))}
       </div>
+      {filledFrom && (
+        <p className="adm-alert adm-alert-info" role="status">
+          {filledFrom} was added before, so its details are filled in. Check them (KM driven, location, damage) and change what is different.
+        </p>
+      )}
       {message && <p className="vf-message" role="alert">{message}</p>}
       {!disabled && (
         <div className="vf-actions">

@@ -1,11 +1,24 @@
 // Adding a vehicle saves it as a draft after the first step. If the window is closed before it is published and
 // the admin starts again with the same registration number, continue that draft instead of failing with
 // "already listed".
-import { listVehicles } from '../api/admin';
+import { getVehicle, listVehicles } from '../api/admin';
 import { createVehicle, updateVehicle } from '../api/vehicles';
 
 const norm = (text) => (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const UNFINISHED = ['draft', 'changes_requested'];
+
+/**
+ * The vehicle already saved with this registration number (full details), or null. Used by the add forms to
+ * fill in the details of a vehicle that was added before, e.g. for an earlier auction (client, 2026-12-16).
+ */
+export async function findExistingVehicle(registration) {
+  const reg = norm(registration);
+  if (reg.length < 4) return null;
+  const found = await listVehicles({ q: reg, page_size: 50 });
+  const same = found.items.filter((v) => norm(v.registration_number) === reg && v.status !== 'rejected');
+  const best = same.find((v) => v.status === 'approved') || same.find((v) => UNFINISHED.includes(v.status)) || same[0];
+  return best ? getVehicle(best.id) : null;
+}
 
 /**
  * Create the vehicle, or update the one already saved with the same registration number:

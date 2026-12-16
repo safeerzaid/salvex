@@ -9,7 +9,7 @@ import {
 import VehicleForm from '../components/VehicleForm';
 import PhotoManager from './PhotoManager';
 import { PhotoStep } from './PhotoStep';
-import { createOrResumeDraft } from './draftResume';
+import { createOrResumeDraft, findExistingVehicle } from './draftResume';
 import { ActionDialog, AdmTable, Badge, Empty, ErrorBox, Modal, Notice, Pager, Spinner, VehicleCell, dateTime, useLoad } from './ui';
 import { categoryLabel } from '../api/auctions';
 import { markReadyToLiftSold, reopenReadyToLift } from '../api/readyToLift';
@@ -182,7 +182,7 @@ function AddVehicleWizard({ listing, onClose, onPublished, onAuction }) {
       </ol>
 
       {step === 1 && (
-        <VehicleForm initial={vehicle} listing={listing} saveLabel="Continue to photos" onCancel={close}
+        <VehicleForm initial={vehicle} listing={listing} saveLabel="Continue to photos" onCancel={close} findExisting={findExistingVehicle}
           onSave={async (body) => {
             if (vehicle) { setVehicle(await updateVehicle(vehicle.id, body)); setStep(2); return; }
             const result = await createOrResumeDraft(body);

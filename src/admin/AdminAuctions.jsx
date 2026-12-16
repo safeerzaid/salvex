@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Ban, Check, Clock, FileSpreadsheet, Flag, Loader2, Pause, Play, Plus, TimerReset } from 'lucide-react';
 import { auctionAction, createAuction, getAuction, listAuctionBids, listAuctions, listVehicles, updateAuction } from '../api/admin';
 import { updateVehicle, vehicleTitle } from '../api/vehicles';
-import { createOrResumeDraft } from './draftResume';
+import { createOrResumeDraft, findExistingVehicle } from './draftResume';
 import VehicleForm from '../components/VehicleForm';
 import { PhotoStep } from './PhotoStep';
 import AdminVehicles from './AdminVehicles';
@@ -309,7 +309,7 @@ function NewAuctionWizard({ onClose, onCreated }) {
 
           {step === 1 && (
             <>
-              <VehicleForm initial={vehicle} auctionOnly saveLabel="Continue to photos" onCancel={close}
+              <VehicleForm initial={vehicle} auctionOnly saveLabel="Continue to photos" onCancel={close} findExisting={findExistingVehicle}
                 onSave={async (body) => {
                   if (vehicle) { setVehicle(await updateVehicle(vehicle.id, body)); setStep(2); return; }
                   const result = await createOrResumeDraft(body);
