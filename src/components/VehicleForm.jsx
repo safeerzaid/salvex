@@ -22,9 +22,9 @@ export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Sa
   const [busy, setBusy] = useState(false);
   const [filledFrom, setFilledFrom] = useState(null);
 
-  const lookUp = async () => {
+  const lookUp = async (typed) => {
     if (!findExisting || initial) return;
-    const reg = String(values.registration_number || '').trim();
+    const reg = String(typed ?? values.registration_number ?? '').trim();
     if (!reg || reg === filledFrom) return;
     try {
       const existing = await findExisting(reg);
@@ -40,6 +40,16 @@ export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Sa
       // the lookup only saves typing; the form works without it
     }
   };
+
+  // Look the number up as soon as the admin stops typing it (not only when leaving the field).
+  const typedRegistration = values.registration_number;
+  useEffect(() => {
+    if (!findExisting || initial) return undefined;
+    const reg = String(typedRegistration || '').replace(/[^A-Za-z0-9]/g, '');
+    if (reg.length < 6) return undefined;
+    const timer = setTimeout(() => lookUp(typedRegistration), 600);
+    return () => clearTimeout(timer);
+  }, [typedRegistration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     getVehicleOptions().then(setOptions).catch(() => setMessage('Could not load the option lists. Please refresh.'));
@@ -94,7 +104,7 @@ export default function VehicleForm({ initial, onSave, onCancel, saveLabel = 'Sa
             ) : (
               <input type={f.type || 'text'} value={values[f.name]} placeholder={f.placeholder} disabled={disabled}
                 inputMode={f.type === 'number' ? 'numeric' : undefined} onChange={(e) => set(f.name, e.target.value)}
-                onBlur={f.name === 'registration_number' ? lookUp : undefined} />
+                onBlur={f.name === 'registration_number' ? () => lookUp() : undefined} />
             )}
             {errors[f.name] && <em>{errors[f.name]}</em>}
           </label>
