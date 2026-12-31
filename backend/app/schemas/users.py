@@ -51,3 +51,10 @@ class UpdateProfileRequest(BaseModel):
         if not self.model_fields_set:
             raise ValueError("Send at least one field to change: name, mobile or organization.")
         return self
+
+
+class DeleteAccountRequest(BaseModel):
+    """Deleting your own account: the current password confirms it is really you."""
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(..., min_length=1, max_length=128)

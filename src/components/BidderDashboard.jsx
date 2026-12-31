@@ -18,6 +18,7 @@ import './BidderDashboard.css';
 import './BuyerDashboard.css';
 import AccountMenu, { requestSignOut } from './AccountMenu';
 import NotificationBell from './NotificationBell';
+import DeleteAccountCard from './DeleteAccountCard';
 
 const KYC_LABELS = { pending: 'KYC pending', verified: 'KYC verified', rejected: 'KYC rejected' };
 const TABS = [
@@ -353,6 +354,7 @@ function ProfileTab() {
           </button>
         </div>
       </form>
+      <DeleteAccountCard />
     </div>
   );
 }

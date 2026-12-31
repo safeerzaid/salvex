@@ -11,6 +11,7 @@ import Footer from './components/Footer';
 // Information pages
 import HowItWorksPage from './components/HowItWorksPage';
 import BiddingRulesPage from './components/BiddingRulesPage';
+import AccountDeletionPage from './components/AccountDeletionPage';
 import { pageTitle } from './utils/pageTitle';
 import AboutPage from './components/AboutPage';
 import ContactPage from './components/ContactPage';
@@ -209,6 +210,7 @@ export default function App() {
           <Route path="/legal" element={<LegalPage initialTab="terms" />} />
           <Route path="/legal/terms" element={<LegalPage initialTab="terms" />} />
           <Route path="/legal/privacy" element={<LegalPage initialTab="privacy" />} />
+          <Route path="/account/delete" element={<AccountDeletionPage />} />
           <Route path="/legal/refund" element={<LegalPage initialTab="refund" />} />
           <Route path="/legal/auction" element={<LegalPage initialTab="auction" />} />
           <Route path="/services/insurance" element={<InsuranceServicePage />} />

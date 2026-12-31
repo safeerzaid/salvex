@@ -292,3 +292,10 @@ img {
   border-color: #BFDBFE;
 }
 
+
+/* Public "Delete your account" page (linked from the app stores) */
+.account-deletion-page { padding: 120px 20px 64px; background: #f8fafc; min-height: 70vh; }
+.account-deletion-inner { max-width: 760px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; color: #334155; line-height: 1.6; }
+.account-deletion-inner h1 { font-size: 1.7rem; margin: 0 0 8px; color: #0f172a; }
+.account-deletion-inner h2 { font-size: 1.1rem; margin: 24px 0 8px; color: #0f172a; }
+.account-deletion-inner a { color: #075bff; }
